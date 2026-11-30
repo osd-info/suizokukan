@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>お絵かき水族館 DX</title>
+    <title>お絵かき水族館 DX2</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
     <style>
@@ -105,7 +105,7 @@
             <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
                 <button id="btn-share-url" class="btn-pop bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl shadow-lg border border-emerald-200/50 flex items-center gap-1 text-xs">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-                    <span class="hidden sm:inline">共有</span>
+                    <span id="btn-share-label" class="hidden sm:inline">共有</span>
                 </button>
 
                 <button id="btn-open-encyclopedia" class="btn-pop bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-extrabold px-3 py-2 rounded-2xl shadow-lg border border-amber-200/50 flex items-center gap-1.5 text-xs">
@@ -484,7 +484,7 @@
             setTimeout(() => {
                 el.classList.add('opacity-0', '-translate-y-2');
                 setTimeout(() => el.remove(), 300);
-            }, 2500);
+            }, 2800);
         }
 
         function createStarterFishes() {
@@ -672,7 +672,7 @@
         }
 
         // ==========================================
-        // 4. 保存・読み込み・URL共有機能
+        // 4. 保存・読み込み・圧縮＆短縮URL共有機能
         // ==========================================
         function saveAllData() {
             if (isSharedViewing) return;
@@ -706,13 +706,13 @@
             return new Promise(resolve => {
                 const img = new Image();
                 img.onload = () => {
-                    const maxDim = 92;
+                    const maxDim = 56;
                     const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
                     const c = document.createElement('canvas');
                     c.width = Math.max(16, Math.round(img.width * ratio));
                     c.height = Math.max(16, Math.round(img.height * ratio));
                     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-                    let out = c.toDataURL('image/webp', 0.65);
+                    let out = c.toDataURL('image/webp', 0.45);
                     if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
                     resolve(out);
                 };
@@ -721,75 +721,217 @@
             });
         }
 
-        async function copyShareUrl() {
-            const compactFishes = [];
-            for (const f of activeFishes.slice(0, 10)) {
-                compactFishes.push({
-                    t: f.tankId,
-                    n: f.name,
-                    r: f.isRealSpecies ? 1 : 0,
-                    a: f.rarity || 3,
-                    d: f.description || '',
-                    ff: f.favoriteFood || '',
-                    mt: f.motto || '',
-                    tw: f.deliciousWay || '',
-                    y: f.type || 'normal',
-                    sc: Math.round((f.scale || 1) * 100) / 100,
-                    i: await compressImage(f.imageData)
-                });
-            }
-            const json = JSON.stringify({ an: aquariumName, ti: currentTankIndex, fs: compactFishes });
-            const bytes = new TextEncoder().encode(json);
+        function bytesToBase64Url(bytes) {
             let bin = '';
-            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-            const encoded = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-            const url = `${window.location.href.split('#')[0]}#aq=${encoded}`;
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
 
+        function base64UrlToBytes(b64url) {
+            let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return bytes;
+        }
+
+        async function encodeSharePayload(payloadObj) {
+            const rawBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
+            if (typeof CompressionStream !== 'undefined') {
+                try {
+                    const cs = new CompressionStream('deflate-raw');
+                    const writer = cs.writable.getWriter();
+                    writer.write(rawBytes);
+                    writer.close();
+                    const buf = await new Response(cs.readable).arrayBuffer();
+                    return 'z_' + bytesToBase64Url(new Uint8Array(buf));
+                } catch (_) {}
+            }
+            return bytesToBase64Url(rawBytes);
+        }
+
+        async function decodeSharePayload(encodedStr) {
+            if (encodedStr.startsWith('z_') && typeof DecompressionStream !== 'undefined') {
+                const compressedBytes = base64UrlToBytes(encodedStr.slice(2));
+                const ds = new DecompressionStream('deflate-raw');
+                const writer = ds.writable.getWriter();
+                writer.write(compressedBytes);
+                writer.close();
+                const buf = await new Response(ds.readable).arrayBuffer();
+                return JSON.parse(new TextDecoder().decode(new Uint8Array(buf)));
+            }
+            const rawBytes = base64UrlToBytes(encodedStr);
+            return JSON.parse(new TextDecoder().decode(rawBytes));
+        }
+
+        async function shortenUrlWithService(longUrl) {
+            // URLが極端に長すぎる場合は外部短縮APIが受け付けないためスキップ
+            if (longUrl.length > 7500) return null;
+
+            // 1. is.gd API（CORS対応・約20文字のURLを返す）
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 4500);
+                const res = await fetch(`https://is.gd/create.php?format=simple&url=${encodeURIComponent(longUrl)}`, {
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (res.ok) {
+                    const shortText = (await res.text()).trim();
+                    if (shortText.startsWith('https://is.gd/')) return shortText;
+                }
+            } catch (_) {}
+
+            // 2. フォールバック: TinyURL API
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 4500);
+                const res = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(longUrl)}`, {
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (res.ok) {
+                    const shortText = (await res.text()).trim();
+                    if (shortText.startsWith('https://tinyurl.com/')) return shortText;
+                }
+            } catch (_) {}
+
+            return null;
+        }
+
+        function copyTextToClipboard(text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+            }
+            fallbackCopy(text);
+            return Promise.resolve();
+        }
+
+        function fallbackCopy(text) {
             const ta = document.createElement('textarea');
-            ta.value = url;
+            ta.value = text;
             ta.style.position = 'fixed';
             ta.style.opacity = '0';
             document.body.appendChild(ta);
             ta.select();
-            try {
-                document.execCommand('copy');
-                showToast(`「${aquariumName}」の共有URLをコピーしました！`, '🔗');
-            } catch (e) {
-                showToast('URLのコピーに失敗しました', '⚠️');
-            }
+            document.execCommand('copy');
             document.body.removeChild(ta);
         }
 
-        function tryLoadSharedHash() {
+        async function copyShareUrl() {
+            const btn = document.getElementById('btn-share-url');
+            const label = document.getElementById('btn-share-label');
+            btn.disabled = true;
+            if (label) label.textContent = '作成中...';
+
+            try {
+                const starterIds = new Set(['starter_1', 'starter_2', 'starter_3', 'starter_4', 'starter_5']);
+                const compactFishes = [];
+
+                // カスタム魚を優先して最大10匹まで抽出
+                const sortedFishes = [...activeFishes].sort((a, b) => {
+                    const aStarter = starterIds.has(a.id) ? 1 : 0;
+                    const bStarter = starterIds.has(b.id) ? 1 : 0;
+                    return aStarter - bStarter;
+                });
+
+                for (const f of sortedFishes.slice(0, 10)) {
+                    if (starterIds.has(f.id)) {
+                        // スターター魚はIDと水槽・大きさだけ送って画像データを完全に省略
+                        compactFishes.push({
+                            s: f.id,
+                            t: f.tankId,
+                            sc: Math.round((f.scale || 1) * 100) / 100
+                        });
+                    } else {
+                        compactFishes.push({
+                            t: f.tankId,
+                            n: f.name,
+                            r: f.isRealSpecies ? 1 : 0,
+                            a: f.rarity || 3,
+                            d: f.description || '',
+                            ff: f.favoriteFood || '',
+                            mt: f.motto || '',
+                            tw: f.deliciousWay || '',
+                            y: f.type || 'normal',
+                            sc: Math.round((f.scale || 1) * 100) / 100,
+                            i: await compressImage(f.imageData)
+                        });
+                    }
+                }
+
+                const encoded = await encodeSharePayload({
+                    an: aquariumName,
+                    ti: currentTankIndex,
+                    fs: compactFishes
+                });
+                const fullUrl = `${window.location.href.split('#')[0]}#aq=${encoded}`;
+
+                // 短縮URLサービスへ変換を試みる
+                const shortened = await shortenUrlWithService(fullUrl);
+                const finalUrl = shortened || fullUrl;
+
+                await copyTextToClipboard(finalUrl);
+
+                if (shortened) {
+                    showToast(`短縮URLをコピーしました！（${finalUrl}）`, '🔗');
+                } else {
+                    showToast(`圧縮した共有URL（${finalUrl.length}文字）をコピーしました！`, '🔗');
+                }
+            } catch (e) {
+                console.warn('Share failed:', e);
+                showToast('URLの作成に失敗しました', '⚠️');
+            } finally {
+                btn.disabled = false;
+                if (label) label.textContent = '共有';
+            }
+        }
+
+        async function tryLoadSharedHash() {
             const hash = window.location.hash;
             if (!hash || !hash.startsWith('#aq=')) return false;
             try {
-                let b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
-                while (b64.length % 4) b64 += '=';
-                const bin = atob(b64);
-                const bytes = new Uint8Array(bin.length);
-                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                const data = JSON.parse(new TextDecoder().decode(bytes));
+                const data = await decodeSharePayload(hash.slice(4));
                 if (!data || !Array.isArray(data.fs)) return false;
+
+                const starterMap = new Map(createStarterFishes().map(s => [s.id, s]));
 
                 isSharedViewing = true;
                 aquariumName = data.an || 'ゲストの水族館';
                 currentTankIndex = Math.max(0, Math.min(TANKS.length - 1, data.ti || 0));
-                const restored = data.fs.map((item, idx) => ({
-                    id: 'shared_' + idx + '_' + Date.now(),
-                    tankId: item.t || 'coral',
-                    name: item.n || '名無しの魚',
-                    isRealSpecies: item.r === 1,
-                    rarity: item.a || 3,
-                    description: item.d || '',
-                    favoriteFood: item.ff || 'プランクトン',
-                    motto: item.mt || '一期一会の海',
-                    deliciousWay: item.tw || '観賞専用',
-                    type: item.y || 'normal',
-                    scale: item.sc || 1.0,
-                    foodEaten: 0,
-                    imageData: item.i
-                }));
+
+                const restored = data.fs.map((item, idx) => {
+                    if (item.s && starterMap.has(item.s)) {
+                        const base = starterMap.get(item.s);
+                        return {
+                            ...base,
+                            id: 'shared_starter_' + idx + '_' + Date.now(),
+                            tankId: item.t || base.tankId,
+                            scale: item.sc || 1.0,
+                            foodEaten: 0
+                        };
+                    }
+                    return {
+                        id: 'shared_' + idx + '_' + Date.now(),
+                        tankId: item.t || 'coral',
+                        name: item.n || '名無しの魚',
+                        isRealSpecies: item.r === 1,
+                        rarity: item.a || 3,
+                        description: item.d || '',
+                        favoriteFood: item.ff || 'プランクトン',
+                        motto: item.mt || '一期一会の海',
+                        deliciousWay: item.tw || '観賞専用',
+                        type: item.y || 'normal',
+                        scale: item.sc || 1.0,
+                        foodEaten: 0,
+                        imageData: item.i
+                    };
+                });
+
                 activeFishes = restored.map(createFishEntity);
                 encyclopedia = restored;
                 document.getElementById('aquarium-name-input').value = aquariumName;
@@ -797,12 +939,13 @@
                 updateHUD();
                 return true;
             } catch (e) {
+                console.warn('Shared hash decode error:', e);
                 return false;
             }
         }
 
-        function loadAllData() {
-            if (tryLoadSharedHash()) return;
+        async function loadAllData() {
+            if (await tryLoadSharedHash()) return;
 
             isSharedViewing = false;
             document.getElementById('shared-banner').classList.add('hidden');
@@ -2184,10 +2327,10 @@ ${customName ? `※ユーザーが「${customName}」という名前を希望し
         // 9. 起動処理
         // ==========================================
         window.addEventListener('resize', resizeCanvas);
-        window.onload = function () {
+        window.onload = async function () {
             resizeCanvas();
             initDrawingStudio();
-            loadAllData();
+            await loadAllData();
             setupEvents();
             requestAnimationFrame(animateLoop);
             setTimeout(resizeCanvas, 80);
