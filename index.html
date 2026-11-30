@@ -1,0 +1,2197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>お絵かき水族館 DX</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0369a1;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #aquarium-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            z-index: 1;
+            cursor: crosshair;
+        }
+        .checkerboard {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+                linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+                linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+            background-size: 18px 18px;
+            background-position: 0 0, 0 9px, 9px -9px, -9px 0px;
+        }
+        .btn-pop {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s;
+        }
+        .btn-pop:active {
+            transform: scale(0.92);
+        }
+        .ui-layer {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        .ui-hidden {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            transform: translateY(-10px);
+        }
+        @keyframes floatCard {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: floatCard 3s ease-in-out infinite;
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.5);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- メイン水槽キャンバス -->
+    <canvas id="aquarium-canvas"></canvas>
+
+    <!-- 左右の水槽切り替えボタン -->
+    <button id="btn-prev-tank" class="ui-layer btn-pop fixed left-2 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-slate-900/45 hover:bg-slate-900/65 backdrop-blur-md border border-white/35 text-white shadow-xl flex items-center justify-center" aria-label="前の水槽">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+    </button>
+
+    <button id="btn-next-tank" class="ui-layer btn-pop fixed right-2 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-slate-900/45 hover:bg-slate-900/65 backdrop-blur-md border border-white/35 text-white shadow-xl flex items-center justify-center" aria-label="次の水槽">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+    <!-- 上部コンパクトHUD -->
+    <header id="top-hud" class="ui-layer fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-col gap-2 pointer-events-none">
+        <!-- 1段目: 水族館タイトル & アクションボタン群 -->
+        <div class="flex items-center justify-between gap-2 w-full">
+            <!-- 左: 水族館名バッジ -->
+            <div class="pointer-events-auto bg-slate-900/60 backdrop-blur-md border border-white/25 rounded-2xl px-3 py-1.5 flex items-center gap-2 shadow-lg min-w-0 max-w-[56%] sm:max-w-xs">
+                <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-sky-400 to-teal-300 flex items-center justify-center text-slate-950 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="15" cy="11" r="1.5" fill="currentColor"/></svg>
+                </div>
+                <input id="aquarium-name-input" type="text" maxlength="18" value="わたしのオリジナル水族館"
+                    class="bg-transparent text-white font-extrabold text-xs sm:text-sm focus:outline-none border-b border-transparent focus:border-amber-300 truncate w-full"
+                    title="タップして水族館の名前を変更">
+                <svg class="w-3.5 h-3.5 text-sky-300 shrink-0 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                <span id="tank-fish-count" class="bg-sky-500 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full shrink-0">0匹</span>
+            </div>
+
+            <!-- 右: 共有・図鑑・観賞モード -->
+            <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                <button id="btn-share-url" class="btn-pop bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold px-2.5 sm:px-3 py-2 rounded-2xl shadow-lg border border-emerald-200/50 flex items-center gap-1 text-xs">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                    <span class="hidden sm:inline">共有</span>
+                </button>
+
+                <button id="btn-open-encyclopedia" class="btn-pop bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-extrabold px-3 py-2 rounded-2xl shadow-lg border border-amber-200/50 flex items-center gap-1.5 text-xs">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span>図鑑</span>
+                    <span id="encyclopedia-count" class="bg-white text-orange-600 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">0</span>
+                </button>
+
+                <button id="btn-toggle-view" class="btn-pop bg-slate-900/60 hover:bg-slate-900/80 backdrop-blur-md text-white p-2 rounded-2xl shadow-lg border border-white/25 flex items-center justify-center" title="観賞モード">
+                    <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2段目: コンパクトな水槽テーマピル -->
+        <div class="flex justify-center">
+            <div class="pointer-events-auto bg-slate-900/55 backdrop-blur-md border border-white/20 rounded-full px-3.5 py-1 flex items-center gap-2 shadow-md text-white">
+                <span id="tank-icon" class="text-sm">🪸</span>
+                <span id="tank-name" class="text-xs font-extrabold text-amber-200 tracking-wide">サンゴ礁の海</span>
+                <div id="tank-dots" class="flex items-center gap-1 ml-1"></div>
+            </div>
+        </div>
+
+        <!-- 共有モード時の案内バー -->
+        <div id="shared-banner" class="hidden pointer-events-auto mx-auto bg-gradient-to-r from-pink-600/95 to-purple-600/95 backdrop-blur-md text-white px-3.5 py-1.5 rounded-2xl shadow-xl border border-pink-300/50 flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span class="font-extrabold">✨ 共有された水族館を観賞中！</span>
+            <button id="btn-import-shared" class="btn-pop bg-amber-400 text-slate-950 font-extrabold px-2.5 py-0.5 rounded-full">自分の水族館に保存</button>
+            <button id="btn-exit-shared" class="btn-pop bg-white/20 text-white font-bold px-2.5 py-0.5 rounded-full">戻る</button>
+        </div>
+    </header>
+
+    <!-- 観賞モード解除ボタン -->
+    <button id="btn-exit-view" class="hidden fixed bottom-6 right-6 z-30 btn-pop bg-slate-900/80 text-white font-bold px-4 py-2.5 rounded-full shadow-2xl border border-white/30 backdrop-blur-md flex items-center gap-2 text-xs">
+        <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+        <span>メニュー表示</span>
+    </button>
+
+    <!-- 下部メインアクションボタン -->
+    <div id="bottom-hud" class="ui-layer fixed bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <button id="btn-open-draw" class="btn-pop pointer-events-auto bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 text-white font-extrabold text-sm sm:text-base px-6 py-3.5 rounded-full shadow-[0_10px_25px_rgba(14,165,233,0.5)] border-2 border-white/80 flex items-center gap-2 whitespace-nowrap">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/></svg>
+            <span>新しい魚を描く！</span>
+        </button>
+    </div>
+
+    <!-- トースト通知コンテナ -->
+    <div id="toast-container" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+    <!-- ========================================================= -->
+    <!-- モーダル1: お絵かきスタジオ                                -->
+    <!-- ========================================================= -->
+    <div id="draw-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border-4 border-sky-300 w-full max-w-xl max-h-[95vh] flex flex-col overflow-hidden">
+            
+            <!-- ヘッダー -->
+            <div class="bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-500 px-4 py-2.5 flex justify-between items-center text-white">
+                <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-sm sm:text-base">🎨 お絵かきスタジオ</span>
+                    <span id="draw-tank-badge" class="text-[11px] bg-white/25 px-2 py-0.5 rounded-full font-bold">サンゴ礁の海</span>
+                </div>
+                <button id="btn-close-draw" class="btn-pop bg-white/20 hover:bg-white/30 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <!-- 本体 -->
+            <div class="p-3 overflow-y-auto flex-1 flex flex-col gap-2.5">
+                
+                <!-- ツールバー: ペン / 塗りつぶし / 消しゴム / 太さ / Undo / 全消去 -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-100 p-2 rounded-2xl border border-slate-200">
+                    <div class="flex items-center gap-1">
+                        <button id="tool-pen" class="tool-btn btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-sky-500 text-white shadow">✏️ ペン</button>
+                        <button id="tool-fill" class="tool-btn btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-white text-slate-700 border border-slate-200">🪣 塗りつぶし</button>
+                        <button id="tool-eraser" class="tool-btn btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-white text-slate-700 border border-slate-200">🧽 消しゴム</button>
+                    </div>
+
+                    <div class="flex items-center gap-1 bg-white px-2 py-1 rounded-xl border border-slate-200">
+                        <button data-size="4" class="brush-size-btn w-6 h-6 rounded-full flex items-center justify-center border-2 border-transparent"><span class="w-1.5 h-1.5 rounded-full bg-slate-800"></span></button>
+                        <button data-size="10" class="brush-size-btn w-6 h-6 rounded-full flex items-center justify-center border-2 border-sky-500"><span class="w-3 h-3 rounded-full bg-slate-800"></span></button>
+                        <button data-size="22" class="brush-size-btn w-6 h-6 rounded-full flex items-center justify-center border-2 border-transparent"><span class="w-4 h-4 rounded-full bg-slate-800"></span></button>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button id="btn-undo" class="btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-white text-slate-700 border border-slate-200">↩ 戻す</button>
+                        <button id="btn-clear-canvas" class="btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-rose-100 text-rose-700">🗑 全消去</button>
+                    </div>
+                </div>
+
+                <!-- お手本ガイド -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-200 text-xs">
+                    <span class="font-bold text-amber-800">✨ お手本:</span>
+                    <div id="guide-selector" class="flex flex-wrap gap-1">
+                        <button data-guide="none" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200">なし</button>
+                        <button data-guide="tropical" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-amber-500 text-white">熱帯魚</button>
+                        <button data-guide="sunfish" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200">マンボウ</button>
+                        <button data-guide="shark" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200">サメ</button>
+                        <button data-guide="jellyfish" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200">クラゲ</button>
+                        <button data-guide="seahorse" class="guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200">タツノオトシゴ</button>
+                    </div>
+                </div>
+
+                <!-- 描画キャンバス -->
+                <div class="relative w-full aspect-[16/10] max-h-[240px] mx-auto rounded-2xl overflow-hidden border-4 border-sky-200 shadow-inner checkerboard">
+                    <div id="fish-guide-overlay" class="absolute inset-0 pointer-events-none flex items-center justify-center opacity-25"></div>
+                    <span class="absolute bottom-1.5 right-2 pointer-events-none text-[10px] font-bold text-sky-800 bg-white/85 px-2 py-0.5 rounded-full">
+                        右向き（→）に描くと前を向いて泳ぐよ！
+                    </span>
+                    <canvas id="drawing-canvas" class="w-full h-full touch-none cursor-crosshair"></canvas>
+                </div>
+
+                <!-- カラーパレット（スマホでも7列×2段で綺麗に収まるグリッド配置） -->
+                <div id="color-palette" class="grid grid-cols-7 gap-1.5 sm:gap-2 justify-items-center max-w-[290px] sm:max-w-[340px] mx-auto w-full py-0.5">
+                    <label id="custom-color-label" class="btn-pop w-7 h-7 sm:w-8 sm:h-8 rounded-full shadow border-2 border-slate-300 overflow-hidden cursor-pointer relative flex items-center justify-center bg-gradient-to-tr from-pink-500 via-yellow-400 to-cyan-400" title="カスタムカラー">
+                        <input type="color" id="custom-color-picker" value="#ff6b6b" class="opacity-0 absolute inset-0 w-full h-full cursor-pointer">
+                        <span class="text-white font-extrabold text-xs drop-shadow">+</span>
+                    </label>
+                </div>
+
+                <!-- 泳ぎ方 & 名前 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-sky-50 p-2.5 rounded-2xl border border-sky-200">
+                    <div>
+                        <label class="block text-[11px] font-bold text-sky-800 mb-1">泳ぎ方の癖</label>
+                        <select id="fish-type-select" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-sky-200 text-xs font-bold bg-white">
+                            <option value="normal">🐟 ふつう（バランスよく泳ぐ）</option>
+                            <option value="fast">⚡ スイスイ（素早く泳ぐ）</option>
+                            <option value="float">🪼 ふわふわ（ゆっくり漂う）</option>
+                            <option value="bottom">🦀 海底さんぽ（底を歩く/這う）</option>
+                            <option value="playful">🎪 わんぱく（ジグザグ＆時々一回転！）</option>
+                            <option value="still">🗿 ほぼ静止（プカプカ浮かんで動かない）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-sky-800 mb-1">名前（空欄ならAIが命名！）</label>
+                        <input id="fish-name-input" type="text" maxlength="14" placeholder="AIにおまかせする場合は空欄"
+                            class="w-full px-2.5 py-1.5 rounded-xl border-2 border-sky-200 text-xs font-bold bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- フッター -->
+            <div class="p-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                <button id="btn-release-quick" class="btn-pop px-3.5 py-2.5 rounded-full font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 text-xs">
+                    そのまま水槽に放す
+                </button>
+                <button id="btn-release-ai" class="btn-pop flex-1 sm:flex-none px-5 py-2.5 rounded-full font-extrabold text-white bg-gradient-to-r from-amber-500 via-orange-500 to-pink-500 shadow-lg text-xs sm:text-sm">
+                    ✨ AIに鑑定してもらって図鑑登録！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- モーダル2: AI鑑定中 & 鑑定結果カード                       -->
+    <!-- ========================================================= -->
+    <div id="ai-result-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div id="ai-loading-box" class="bg-slate-900 border-2 border-sky-400/50 rounded-3xl p-7 max-w-xs w-full text-center text-white shadow-2xl">
+            <div class="w-14 h-14 mx-auto mb-3 rounded-full bg-sky-500/20 border-2 border-sky-400 flex items-center justify-center animate-spin text-2xl">✨</div>
+            <h3 class="text-base font-extrabold text-sky-200 mb-1.5">水族館の博士が鑑定中...</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">イラストの色や形を観察して、実在する生き物か新種かを調べています！</p>
+        </div>
+
+        <div id="ai-card-box" class="hidden bg-gradient-to-b from-slate-900 to-slate-800 border-4 border-amber-400/80 rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
+            <div class="bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 flex justify-between items-center sticky top-0 z-10 text-slate-950">
+                <span id="ai-res-badge" class="text-xs font-extrabold">🏆 NEW SPECIES DISCOVERED!</span>
+                <span id="ai-res-rarity" class="text-xs font-extrabold bg-white/90 px-2 py-0.5 rounded-full">★★★☆☆</span>
+            </div>
+
+            <div class="p-4 text-center">
+                <div class="w-36 h-24 mx-auto mb-2.5 rounded-2xl bg-sky-950/90 border-2 border-sky-400/40 flex items-center justify-center p-2 relative">
+                    <img id="ai-res-img" src="" alt="鑑定された魚" class="max-w-full max-h-full object-contain animate-float">
+                </div>
+
+                <h3 id="ai-res-name" class="text-xl font-extrabold text-white mb-2">ニジイロヒラヒラウオ</h3>
+
+                <div class="bg-slate-950/75 border border-slate-700 rounded-2xl p-3 text-left mb-3.5 space-y-2 text-xs">
+                    <div>
+                        <span class="text-[10px] font-bold text-sky-400 block">📖 生態メモ</span>
+                        <p id="ai-res-desc" class="text-slate-200 leading-relaxed"></p>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800 space-y-1.5">
+                        <div><span class="text-amber-300 font-bold">🍽️ 好きな食べ物：</span><span id="ai-res-food" class="text-slate-100"></span></div>
+                        <div><span class="text-emerald-300 font-bold">💬 座右の銘：</span><span id="ai-res-motto" class="text-slate-100"></span></div>
+                        <div><span class="text-rose-300 font-bold">🍳 美味しい食べ方：</span><span id="ai-res-taste" class="text-slate-100"></span></div>
+                    </div>
+                </div>
+
+                <button id="btn-confirm-ai-release" class="btn-pop w-full py-3 rounded-full font-extrabold text-slate-950 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-400 shadow-lg text-sm">
+                    図鑑に登録して水槽へ放す！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- モーダル3: オリジナル魚図鑑                                -->
+    <!-- ========================================================= -->
+    <div id="encyclopedia-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-slate-900 text-white rounded-3xl shadow-2xl border-2 border-amber-400/60 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="bg-gradient-to-r from-amber-600 to-orange-600 px-4 py-3 flex justify-between items-center">
+                <h2 class="text-base font-extrabold">📖 オリジナル魚図鑑</h2>
+                <button id="btn-close-encyclopedia" class="btn-pop bg-black/25 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold">✕</button>
+            </div>
+            <div id="encyclopedia-grid" class="p-3.5 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/60"></div>
+            <div class="p-2.5 bg-slate-900 border-t border-slate-800 flex justify-between items-center text-[11px] text-slate-400">
+                <span>「今の水槽に呼ぶ」でどの水槽にも放せます</span>
+                <button id="btn-reset-all" class="text-rose-400 underline font-bold">データ初期化</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- モーダル4: 水槽内の魚タップ詳細カード                      -->
+    <!-- ========================================================= -->
+    <div id="fish-detail-modal" class="hidden fixed inset-0 z-40 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 text-white rounded-3xl shadow-2xl border-2 border-sky-400/60 w-full max-w-sm max-h-[90vh] overflow-y-auto p-4 relative">
+            <button id="btn-close-detail" class="btn-pop absolute top-3 right-3 bg-white/15 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold">✕</button>
+
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-20 h-16 bg-sky-950 rounded-2xl flex items-center justify-center p-1.5 border border-sky-500/30 shrink-0">
+                    <img id="detail-fish-img" src="" alt="魚" class="max-w-full max-h-full object-contain">
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 mb-0.5">
+                        <span id="detail-fish-rarity" class="text-xs font-extrabold text-amber-400">★★★☆☆</span>
+                        <span id="detail-real-badge" class="hidden bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[9px] font-extrabold px-1.5 py-0.2 rounded">実在種</span>
+                    </div>
+                    <h3 id="detail-fish-name" class="text-base font-extrabold text-white truncate">魚の名前</h3>
+                    <span id="detail-fish-type" class="inline-block mt-0.5 bg-sky-500/20 text-sky-200 text-[10px] font-bold px-2 py-0.5 rounded-full">ふつう</span>
+                </div>
+            </div>
+
+            <div class="bg-slate-950/75 rounded-2xl p-3 mb-3 border border-slate-800 text-xs text-slate-200 space-y-2">
+                <p id="detail-fish-desc" class="leading-relaxed"></p>
+                <div class="pt-2 border-t border-slate-800 space-y-1 text-[11px]">
+                    <div><span class="text-amber-300 font-bold">🍽️ 好きな食べ物：</span><span id="detail-fish-food-pref"></span></div>
+                    <div><span class="text-emerald-300 font-bold">💬 座右の銘：</span><span id="detail-fish-motto"></span></div>
+                    <div><span class="text-rose-300 font-bold">🍳 美味しい食べ方：</span><span id="detail-fish-taste"></span></div>
+                </div>
+            </div>
+
+            <div class="bg-sky-950/50 rounded-2xl p-2 mb-3 border border-sky-500/20 flex justify-around text-center text-xs">
+                <div><span class="text-[10px] text-sky-300 block">食べたエサ</span><strong id="detail-fish-food">0</strong> 粒</div>
+                <div><span class="text-[10px] text-sky-300 block">大きさ</span><strong id="detail-fish-size" class="text-amber-300">100</strong> %</div>
+            </div>
+
+            <button id="btn-remove-from-tank" class="btn-pop w-full py-2 rounded-xl font-bold text-rose-300 bg-rose-950/70 border border-rose-500/30 text-xs">
+                この水槽から外す（図鑑には残ります）
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 水槽テーマ & 定数設定
+        // ==========================================
+        const STORAGE_KEYS = {
+            FISHES: 'oekaki_aquarium_dx_fishes_v3',
+            ENCYCLOPEDIA: 'oekaki_aquarium_dx_encyclopedia_v3',
+            TANK_INDEX: 'oekaki_aquarium_dx_tank_idx_v3',
+            NAME: 'oekaki_aquarium_dx_name_v3'
+        };
+
+        const TANKS = [
+            {
+                id: 'coral',
+                name: 'サンゴ礁の海',
+                icon: '🪸',
+                bgStops: ['#38bdf8', '#0284c7', '#0369a1'],
+                rayColor: 'rgba(255, 255, 255, 0.2)',
+                sandStops: ['#fef3c7', '#f59e0b'],
+                rockColor: 'rgba(12, 74, 110, 0.4)',
+                seaweedColors: ['#10b981', '#059669', '#34d399']
+            },
+            {
+                id: 'deepsea',
+                name: '神秘の深海',
+                icon: '🔮',
+                bgStops: ['#090d16', '#0f172a', '#1e1b4b'],
+                rayColor: 'rgba(56, 189, 248, 0.08)',
+                sandStops: ['#334155', '#0f172a'],
+                rockColor: 'rgba(2, 6, 23, 0.85)',
+                seaweedColors: ['#06b6d4', '#8b5cf6', '#3b82f6']
+            },
+            {
+                id: 'atlantis',
+                name: '古代遺跡の海底',
+                icon: '🏛️',
+                bgStops: ['#14b8a6', '#0f766e', '#115e59'],
+                rayColor: 'rgba(167, 243, 208, 0.18)',
+                sandStops: ['#d1fae5', '#059669'],
+                rockColor: 'rgba(6, 78, 59, 0.5)',
+                seaweedColors: ['#22c55e', '#15803d', '#84cc16']
+            },
+            {
+                id: 'aurora',
+                name: '幻想の夜空アクアリウム',
+                icon: '🌌',
+                bgStops: ['#1e1b4b', '#312e81', '#0f172a'],
+                rayColor: 'rgba(192, 132, 252, 0.14)',
+                sandStops: ['#475569', '#1e293b'],
+                rockColor: 'rgba(15, 23, 42, 0.75)',
+                seaweedColors: ['#a855f7', '#ec4899', '#6366f1']
+            },
+            {
+                id: 'christmas',
+                name: 'クリスマスの聖夜',
+                icon: '🎄',
+                bgStops: ['#091526', '#062c24', '#041f1e'],
+                rayColor: 'rgba(253, 224, 71, 0.16)',
+                sandStops: ['#f8fafc', '#cbd5e1'],
+                rockColor: 'rgba(15, 39, 34, 0.75)',
+                seaweedColors: ['#dc2626', '#16a34a', '#eab308']
+            }
+        ];
+
+        const PALETTE_COLORS = [
+            '#ef4444', '#f97316', '#facc15', '#22c55e',
+            '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899',
+            '#fda4af', '#78350f', '#1e293b', '#94a3b8', '#ffffff'
+        ];
+
+        const SWIM_LABELS = {
+            normal: '🐟 ふつう',
+            fast: '⚡ スイスイ',
+            float: '🪼 ふわふわ',
+            bottom: '🦀 海底さんぽ',
+            playful: '🎪 わんぱく',
+            still: '🗿 ほぼ静止'
+        };
+
+        const GUIDE_SVGS = {
+            none: '',
+            tropical: `<svg viewBox="0 0 400 250" class="w-4/5 h-4/5 stroke-sky-800 fill-sky-400/25" stroke-width="4" stroke-dasharray="8 6"><path d="M 85,125 C 125,45 245,45 305,125 C 245,205 125,205 85,125 Z"/><path d="M 90,125 L 30,70 L 48,125 L 30,180 Z"/><circle cx="260" cy="110" r="10" fill="none"/></svg>`,
+            sunfish: `<svg viewBox="0 0 400 250" class="w-4/5 h-4/5 stroke-sky-800 fill-sky-400/25" stroke-width="4" stroke-dasharray="8 6"><ellipse cx="200" cy="125" rx="85" ry="70"/><path d="M 185,57 L 205,12 L 225,58"/><path d="M 185,193 L 205,238 L 225,192"/><circle cx="255" cy="112" r="9" fill="none"/></svg>`,
+            shark: `<svg viewBox="0 0 400 250" class="w-4/5 h-4/5 stroke-sky-800 fill-sky-400/25" stroke-width="4" stroke-dasharray="8 6"><path d="M 70,135 Q 180,65 330,130 Q 220,175 70,135 Z"/><path d="M 185,93 L 205,40 L 230,96"/><path d="M 75,135 L 25,80 L 45,135 L 30,175 Z"/><circle cx="285" cy="120" r="7" fill="none"/></svg>`,
+            jellyfish: `<svg viewBox="0 0 400 250" class="w-4/5 h-4/5 stroke-sky-800 fill-sky-400/25" stroke-width="4" stroke-dasharray="8 6"><path d="M 120,115 C 120,40 280,40 280,115 Z"/><path d="M 150,115 Q 135,165 155,215" fill="none"/><path d="M 200,115 Q 215,165 195,220" fill="none"/><path d="M 250,115 Q 265,165 245,215" fill="none"/></svg>`,
+            seahorse: `<svg viewBox="0 0 400 250" class="w-4/5 h-4/5 stroke-sky-800 fill-sky-400/25" stroke-width="4" stroke-dasharray="8 6"><path d="M 210,45 C 245,45 255,75 235,95 C 260,120 255,165 215,185 C 185,200 175,225 205,225" fill="none"/><path d="M 235,65 L 270,72 L 235,82"/><circle cx="222" cy="65" r="6" fill="none"/></svg>`
+        };
+
+        // ==========================================
+        // 2. アプリ状態変数
+        // ==========================================
+        let aquariumName = 'わたしのオリジナル水族館';
+        let isSharedViewing = false;
+        let currentTankIndex = 0;
+        let activeFishes = [];
+        let encyclopedia = [];
+        let foods = [];
+        let bubbles = [];
+        let particles = [];
+        let bgFishSchools = [];
+        let seaweeds = [];
+        let isViewMode = false;
+        let selectedFishId = null;
+        let pendingAiFish = null;
+
+        // お絵かき状態
+        let isDrawing = false;
+        let currentTool = 'pen';
+        let currentColor = PALETTE_COLORS[0];
+        let currentSize = 10;
+        let undoStack = [];
+
+        const aqCanvas = document.getElementById('aquarium-canvas');
+        const aqCtx = aqCanvas.getContext('2d');
+        const drawCanvas = document.getElementById('drawing-canvas');
+        const drawCtx = drawCanvas.getContext('2d', { willReadFrequently: true });
+
+        // ==========================================
+        // 3. ユーティリティ & スターター魚生成
+        // ==========================================
+        function showToast(msg, icon = '✨') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = 'bg-slate-900/90 text-white px-4 py-2 rounded-full shadow-2xl border border-white/25 text-xs font-bold flex items-center gap-1.5 backdrop-blur-md transition-all duration-300';
+            el.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 2500);
+        }
+
+        function createStarterFishes() {
+            const c = document.createElement('canvas');
+            c.width = 200;
+            c.height = 140;
+            const ctx = c.getContext('2d');
+            const list = [];
+
+            // 1. カクレクマノミ（サンゴ礁）
+            ctx.clearRect(0, 0, 200, 140);
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath(); ctx.moveTo(52, 70); ctx.lineTo(18, 42); ctx.lineTo(26, 70); ctx.lineTo(18, 98); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(106, 70, 62, 36, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(78, 37, 13, 66);
+            ctx.fillRect(126, 41, 11, 58);
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(106, 70, 62, 36, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(148, 62, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(150, 62, 4.5, 0, Math.PI * 2); ctx.fill();
+
+            list.push({
+                id: 'starter_1',
+                tankId: 'coral',
+                name: 'カクレクマノミ',
+                isRealSpecies: true,
+                rarity: 2,
+                description: 'オレンジ色の体に3本の白い帯を持つサンゴ礁の人気者。元気に跳ね回るように泳ぎます。',
+                favoriteFood: '小さなエビとプランクトン',
+                motto: 'どんな波でも笑顔で乗り切る！',
+                deliciousWay: 'カラッと素揚げにして岩塩を振ると香ばしくて美味しい！（※観賞用なので愛でよう）',
+                type: 'playful',
+                imageData: c.toDataURL(),
+                foodEaten: 0,
+                scale: 1.0
+            });
+
+            // 2. ナンヨウハギ（サンゴ礁）
+            ctx.clearRect(0, 0, 200, 140);
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath(); ctx.moveTo(50, 70); ctx.lineTo(18, 46); ctx.lineTo(18, 94); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#2563eb';
+            ctx.beginPath(); ctx.ellipse(108, 70, 60, 34, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.ellipse(104, 65, 34, 15, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#2563eb';
+            ctx.beginPath(); ctx.ellipse(104, 67, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(148, 62, 7.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(150, 62, 4, 0, Math.PI * 2); ctx.fill();
+
+            list.push({
+                id: 'starter_2',
+                tankId: 'coral',
+                name: 'ナンヨウハギ',
+                isRealSpecies: true,
+                rarity: 3,
+                description: '鮮やかなロイヤルブルーと黄色い尾びれが特徴の熱帯魚。スイスイと軽快にサンゴ礁を駆け抜けます。',
+                favoriteFood: '海藻とプランクトン',
+                motto: '忘れっぽくても前を向いて泳ぐ！',
+                deliciousWay: 'ハーブとオリーブオイルでアクアパッツァにすると旨味たっぷりで美味しい！（※観賞用です）',
+                type: 'fast',
+                imageData: c.toDataURL(),
+                foodEaten: 0,
+                scale: 0.95
+            });
+
+            // 3. マンボウ（サンゴ礁）
+            ctx.clearRect(0, 0, 200, 140);
+            ctx.fillStyle = '#94a3b8';
+            ctx.beginPath(); ctx.moveTo(92, 36); ctx.lineTo(106, 8); ctx.lineTo(118, 36); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(92, 104); ctx.lineTo(106, 132); ctx.lineTo(118, 104); ctx.fill();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath(); ctx.ellipse(105, 70, 44, 38, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#475569'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.ellipse(105, 70, 44, 38, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(130, 62, 7, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(132, 62, 3.8, 0, Math.PI * 2); ctx.fill();
+
+            list.push({
+                id: 'starter_3',
+                tankId: 'coral',
+                name: 'マンボウ',
+                isRealSpecies: true,
+                rarity: 3,
+                description: '丸くて平べったい体と上下に伸びたひれを持つ不思議な巨大魚。のんびりマイペースに漂います。',
+                favoriteFood: 'ふわふわのクラゲ',
+                motto: 'あわてない、あわてない、ひと休み',
+                deliciousWay: '新鮮な白身を薄造りのお刺身にして酢味噌をつけるとプリプリで美味しい！',
+                type: 'float',
+                imageData: c.toDataURL(),
+                foodEaten: 0,
+                scale: 1.1
+            });
+
+            // 4. ルリホタルクラゲ（深海）
+            ctx.clearRect(0, 0, 200, 140);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.beginPath(); ctx.arc(100, 62, 42, Math.PI, 0); ctx.bezierCurveTo(142, 78, 58, 78, 58, 62); ctx.fill();
+            ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+            for (let i = 0; i < 4; i++) {
+                ctx.beginPath(); ctx.moveTo(74 + i * 17, 70); ctx.quadraticCurveTo(68 + i * 17, 95, 80 + i * 17, 122); ctx.stroke();
+            }
+            list.push({
+                id: 'starter_4',
+                tankId: 'deepsea',
+                name: 'ルリホタルクラゲ',
+                isRealSpecies: false,
+                rarity: 4,
+                description: '暗闇の深海で青白く幻想的に輝く新種のクラゲ。ふわふわと水中を漂います。',
+                favoriteFood: 'マリンスノーの粒',
+                motto: '暗闇があるからこそ光れるのさ',
+                deliciousWay: 'ごま油とポン酢で和えた冷やし中華風サラダにするとコリコリ食感で美味しい！',
+                type: 'float',
+                imageData: c.toDataURL(),
+                foodEaten: 0,
+                scale: 1.0
+            });
+
+            // 5. アカハナトナカイウオ（クリスマスの聖夜）
+            ctx.clearRect(0, 0, 200, 140);
+            ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(122, 42); ctx.lineTo(132, 16); ctx.moveTo(127, 28); ctx.lineTo(142, 22); ctx.stroke();
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath(); ctx.moveTo(50, 74); ctx.lineTo(20, 50); ctx.lineTo(26, 74); ctx.lineTo(20, 98); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(104, 74, 58, 33, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath(); ctx.arc(163, 74, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(142, 62, 7, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(144, 62, 3.8, 0, Math.PI * 2); ctx.fill();
+            list.push({
+                id: 'starter_5',
+                tankId: 'christmas',
+                name: 'アカハナトナカイウオ',
+                isRealSpecies: false,
+                rarity: 4,
+                description: '真っ赤に輝くお鼻で暗い聖夜の海を照らすサンタクロースの相棒。プレゼントを届けるため元気に泳ぎます。',
+                favoriteFood: '星型クッキーとジンジャーブレッド',
+                motto: '笑顔のプレゼントを世界中の海へ！',
+                deliciousWay: 'ローストしてクランベリーソースを添えるとクリスマスディナーにぴったりで美味しい！（※観賞用です）',
+                type: 'playful',
+                imageData: c.toDataURL(),
+                foodEaten: 0,
+                scale: 1.0
+            });
+
+            return list;
+        }
+
+        function createFishEntity(data) {
+            const img = new Image();
+            img.src = data.imageData;
+
+            const w = Math.max(320, aqCanvas.width || window.innerWidth);
+            const h = Math.max(480, aqCanvas.height || window.innerHeight);
+            const isBottom = data.type === 'bottom';
+
+            let baseSpeed = 1.25;
+            if (data.type === 'fast') baseSpeed = 2.6;
+            if (data.type === 'float') baseSpeed = 0.65;
+            if (data.type === 'bottom') baseSpeed = 0.85;
+            if (data.type === 'playful') baseSpeed = 2.0;
+            if (data.type === 'still') baseSpeed = 0.12;
+
+            const dir = Math.random() < 0.5 ? 1 : -1;
+
+            return {
+                ...data,
+                id: data.id || 'fish_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                img,
+                x: 70 + Math.random() * Math.max(120, w - 140),
+                y: isBottom ? h - 55 - Math.random() * 18 : 95 + Math.random() * Math.max(120, h - 220),
+                vx: baseSpeed * dir,
+                vy: 0,
+                baseSpeed,
+                facingRight: dir > 0,
+                phase: Math.random() * Math.PI * 2,
+                foodEaten: data.foodEaten || 0,
+                scale: data.scale || 1.0,
+                eatAnimTimer: 0,
+                spinAngle: 0,
+                playfulTimer: 0,
+                stillTimer: 0
+            };
+        }
+
+        // ==========================================
+        // 4. 保存・読み込み・URL共有機能
+        // ==========================================
+        function saveAllData() {
+            if (isSharedViewing) return;
+            try {
+                const serialized = activeFishes.map(f => ({
+                    id: f.id,
+                    tankId: f.tankId,
+                    name: f.name,
+                    isRealSpecies: !!f.isRealSpecies,
+                    rarity: f.rarity || 3,
+                    description: f.description || '',
+                    favoriteFood: f.favoriteFood || 'プランクトン',
+                    motto: f.motto || '元気に泳ぐ！',
+                    deliciousWay: f.deliciousWay || '観賞用です',
+                    type: f.type || 'normal',
+                    imageData: f.imageData,
+                    foodEaten: f.foodEaten || 0,
+                    scale: f.scale || 1.0
+                }));
+                localStorage.setItem(STORAGE_KEYS.FISHES, JSON.stringify(serialized));
+                localStorage.setItem(STORAGE_KEYS.ENCYCLOPEDIA, JSON.stringify(encyclopedia));
+                localStorage.setItem(STORAGE_KEYS.TANK_INDEX, String(currentTankIndex));
+                localStorage.setItem(STORAGE_KEYS.NAME, aquariumName);
+                updateHUD();
+            } catch (e) {
+                console.warn('Save failed:', e);
+            }
+        }
+
+        function compressImage(dataUrl) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 92;
+                    const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.max(16, Math.round(img.width * ratio));
+                    c.height = Math.max(16, Math.round(img.height * ratio));
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    let out = c.toDataURL('image/webp', 0.65);
+                    if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+                    resolve(out);
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
+        async function copyShareUrl() {
+            const compactFishes = [];
+            for (const f of activeFishes.slice(0, 10)) {
+                compactFishes.push({
+                    t: f.tankId,
+                    n: f.name,
+                    r: f.isRealSpecies ? 1 : 0,
+                    a: f.rarity || 3,
+                    d: f.description || '',
+                    ff: f.favoriteFood || '',
+                    mt: f.motto || '',
+                    tw: f.deliciousWay || '',
+                    y: f.type || 'normal',
+                    sc: Math.round((f.scale || 1) * 100) / 100,
+                    i: await compressImage(f.imageData)
+                });
+            }
+            const json = JSON.stringify({ an: aquariumName, ti: currentTankIndex, fs: compactFishes });
+            const bytes = new TextEncoder().encode(json);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            const encoded = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            const url = `${window.location.href.split('#')[0]}#aq=${encoded}`;
+
+            const ta = document.createElement('textarea');
+            ta.value = url;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast(`「${aquariumName}」の共有URLをコピーしました！`, '🔗');
+            } catch (e) {
+                showToast('URLのコピーに失敗しました', '⚠️');
+            }
+            document.body.removeChild(ta);
+        }
+
+        function tryLoadSharedHash() {
+            const hash = window.location.hash;
+            if (!hash || !hash.startsWith('#aq=')) return false;
+            try {
+                let b64 = hash.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const data = JSON.parse(new TextDecoder().decode(bytes));
+                if (!data || !Array.isArray(data.fs)) return false;
+
+                isSharedViewing = true;
+                aquariumName = data.an || 'ゲストの水族館';
+                currentTankIndex = Math.max(0, Math.min(TANKS.length - 1, data.ti || 0));
+                const restored = data.fs.map((item, idx) => ({
+                    id: 'shared_' + idx + '_' + Date.now(),
+                    tankId: item.t || 'coral',
+                    name: item.n || '名無しの魚',
+                    isRealSpecies: item.r === 1,
+                    rarity: item.a || 3,
+                    description: item.d || '',
+                    favoriteFood: item.ff || 'プランクトン',
+                    motto: item.mt || '一期一会の海',
+                    deliciousWay: item.tw || '観賞専用',
+                    type: item.y || 'normal',
+                    scale: item.sc || 1.0,
+                    foodEaten: 0,
+                    imageData: item.i
+                }));
+                activeFishes = restored.map(createFishEntity);
+                encyclopedia = restored;
+                document.getElementById('aquarium-name-input').value = aquariumName;
+                document.getElementById('shared-banner').classList.remove('hidden');
+                updateHUD();
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function loadAllData() {
+            if (tryLoadSharedHash()) return;
+
+            isSharedViewing = false;
+            document.getElementById('shared-banner').classList.add('hidden');
+
+            try {
+                const savedName = localStorage.getItem(STORAGE_KEYS.NAME);
+                if (savedName) aquariumName = savedName;
+                document.getElementById('aquarium-name-input').value = aquariumName;
+
+                const savedIdx = localStorage.getItem(STORAGE_KEYS.TANK_INDEX);
+                if (savedIdx !== null) {
+                    currentTankIndex = Math.max(0, Math.min(TANKS.length - 1, parseInt(savedIdx, 10) || 0));
+                }
+
+                // 現行キーまたは旧バージョンの保存キーから復元を試みる
+                const rawFishes = localStorage.getItem(STORAGE_KEYS.FISHES)
+                    || localStorage.getItem('oekaki_aquarium_dx_fishes_v2')
+                    || localStorage.getItem('oekaki_aquarium_dx_fishes_v1');
+                const rawEnc = localStorage.getItem(STORAGE_KEYS.ENCYCLOPEDIA)
+                    || localStorage.getItem('oekaki_aquarium_dx_encyclopedia_v2')
+                    || localStorage.getItem('oekaki_aquarium_dx_encyclopedia_v1');
+
+                if (rawFishes) {
+                    const parsedFishes = JSON.parse(rawFishes);
+                    const parsedEnc = rawEnc ? JSON.parse(rawEnc) : parsedFishes;
+                    if (Array.isArray(parsedFishes) && parsedFishes.length > 0) {
+                        activeFishes = parsedFishes.map(createFishEntity);
+                        encyclopedia = Array.isArray(parsedEnc) && parsedEnc.length > 0 ? parsedEnc : parsedFishes;
+                        updateHUD();
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('Load fallback:', e);
+            }
+
+            // 初回起動時または0匹の場合はスターター魚を生成
+            const starters = createStarterFishes();
+            activeFishes = starters.map(createFishEntity);
+            encyclopedia = starters.map(s => ({ ...s }));
+            saveAllData();
+            updateHUD();
+        }
+
+        function updateHUD() {
+            const tank = TANKS[currentTankIndex];
+            const countInTank = activeFishes.filter(f => f.tankId === tank.id).length;
+
+            document.getElementById('tank-fish-count').textContent = `${countInTank}匹`;
+            document.getElementById('encyclopedia-count').textContent = encyclopedia.length;
+            document.getElementById('tank-icon').textContent = tank.icon;
+            document.getElementById('tank-name').textContent = tank.name;
+            document.getElementById('draw-tank-badge').textContent = tank.name;
+
+            const dots = document.getElementById('tank-dots');
+            dots.innerHTML = '';
+            TANKS.forEach((_, idx) => {
+                const dot = document.createElement('span');
+                dot.className = idx === currentTankIndex
+                    ? 'w-2 h-1.5 rounded-full bg-amber-300 transition-all'
+                    : 'w-1.5 h-1.5 rounded-full bg-white/35 transition-all';
+                dots.appendChild(dot);
+            });
+        }
+
+        // ==========================================
+        // 5. 水槽背景・環境・アニメーション描画
+        // ==========================================
+        function resizeCanvas() {
+            const w = Math.max(300, window.innerWidth || document.documentElement.clientWidth);
+            const h = Math.max(400, window.innerHeight || document.documentElement.clientHeight);
+            aqCanvas.width = w;
+            aqCanvas.height = h;
+            generateEnvironmentElements();
+        }
+
+        function generateEnvironmentElements() {
+            const w = aqCanvas.width;
+            const h = aqCanvas.height;
+
+            // 水草
+            seaweeds = [];
+            const swCount = Math.max(7, Math.floor(w / 75));
+            for (let i = 0; i < swCount; i++) {
+                seaweeds.push({
+                    x: (w / swCount) * i + Math.random() * 40,
+                    height: 55 + Math.random() * 85,
+                    segments: 5,
+                    colorIdx: i % 3,
+                    offset: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 泡
+            if (bubbles.length === 0) {
+                for (let i = 0; i < 28; i++) {
+                    bubbles.push({
+                        x: Math.random() * w,
+                        y: Math.random() * h,
+                        r: 2 + Math.random() * 5.5,
+                        speed: 0.45 + Math.random() * 1.1,
+                        wobble: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // 発光パーティクル・星
+            particles = [];
+            for (let i = 0; i < 36; i++) {
+                particles.push({
+                    x: Math.random() * w,
+                    y: Math.random() * (h * 0.85),
+                    r: 1 + Math.random() * 2.5,
+                    alpha: 0.2 + Math.random() * 0.8,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            // 遠景の小さな魚群
+            bgFishSchools = [];
+            for (let i = 0; i < 14; i++) {
+                bgFishSchools.push({
+                    x: Math.random() * w,
+                    y: 80 + Math.random() * (h * 0.55),
+                    size: 5 + Math.random() * 5,
+                    speed: 0.35 + Math.random() * 0.45
+                });
+            }
+        }
+
+        function drawBackground(time) {
+            if (aqCanvas.width < 10 || aqCanvas.height < 10) resizeCanvas();
+            const w = aqCanvas.width;
+            const h = aqCanvas.height;
+            const tank = TANKS[currentTankIndex];
+
+            // 1. 海のグラデーション
+            const grad = aqCtx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, tank.bgStops[0]);
+            grad.addColorStop(0.55, tank.bgStops[1]);
+            grad.addColorStop(1, tank.bgStops[2]);
+            aqCtx.fillStyle = grad;
+            aqCtx.fillRect(0, 0, w, h);
+
+            // 2. テーマ固有の背景装飾
+            if (tank.id === 'aurora') {
+                // 夜空の満月と星々
+                aqCtx.fillStyle = 'rgba(254, 249, 195, 0.88)';
+                aqCtx.beginPath();
+                aqCtx.arc(w * 0.8, h * 0.16, 30, 0, Math.PI * 2);
+                aqCtx.fill();
+
+                particles.forEach(p => {
+                    const a = 0.3 + 0.7 * Math.abs(Math.sin(time * 0.002 + p.phase));
+                    aqCtx.fillStyle = `rgba(255, 255, 255, ${a})`;
+                    aqCtx.beginPath();
+                    aqCtx.arc(p.x, p.y * 0.65, p.r, 0, Math.PI * 2);
+                    aqCtx.fill();
+                });
+            } else if (tank.id === 'deepsea') {
+                // 深海の発光プランクトン
+                particles.forEach(p => {
+                    const a = 0.25 + 0.75 * Math.abs(Math.sin(time * 0.0025 + p.phase));
+                    aqCtx.fillStyle = `rgba(56, 189, 248, ${a})`;
+                    aqCtx.beginPath();
+                    aqCtx.arc(p.x, p.y, p.r * 1.4, 0, Math.PI * 2);
+                    aqCtx.fill();
+                });
+            } else if (tank.id === 'atlantis') {
+                // 古代神殿のシルエット柱
+                aqCtx.fillStyle = 'rgba(6, 78, 59, 0.32)';
+                const pillars = [w * 0.16, w * 0.34, w * 0.76];
+                pillars.forEach((px, idx) => {
+                    const ph = h * (0.48 + (idx % 2) * 0.12);
+                    aqCtx.fillRect(px - 16, h - ph - 30, 32, ph);
+                    aqCtx.fillRect(px - 22, h - ph - 38, 44, 10);
+                });
+            } else if (tank.id === 'christmas') {
+                // クリスマスの聖夜：舞い落ちる雪の結晶パーティクル
+                particles.forEach((p, idx) => {
+                    const fallY = ((p.y + time * (0.025 + (idx % 3) * 0.01)) % (h - 35));
+                    const swayX = p.x + Math.sin(time * 0.0018 + p.phase) * 14;
+                    const a = 0.45 + 0.55 * Math.abs(Math.sin(time * 0.002 + p.phase));
+                    aqCtx.fillStyle = `rgba(255, 255, 255, ${a})`;
+                    aqCtx.beginPath();
+                    aqCtx.arc(swayX, fallY, p.r * 1.15, 0, Math.PI * 2);
+                    aqCtx.fill();
+                });
+
+                // 水底の大きなクリスマスツリー
+                const treeX = w * 0.22;
+                const treeBaseY = h - 32;
+                const treeH = Math.min(240, h * 0.42);
+                const treeW = treeH * 0.68;
+
+                // 幹
+                aqCtx.fillStyle = '#5c3a21';
+                aqCtx.fillRect(treeX - 11, treeBaseY - 24, 22, 26);
+
+                // 3段のモミの葉
+                const layers = [
+                    { yTop: treeBaseY - treeH, yBot: treeBaseY - treeH * 0.52, halfW: treeW * 0.32, col: '#15803d' },
+                    { yTop: treeBaseY - treeH * 0.72, yBot: treeBaseY - treeH * 0.28, halfW: treeW * 0.45, col: '#166534' },
+                    { yTop: treeBaseY - treeH * 0.46, yBot: treeBaseY - 20, halfW: treeW * 0.58, col: '#14532d' }
+                ];
+                layers.forEach(ly => {
+                    aqCtx.fillStyle = ly.col;
+                    aqCtx.beginPath();
+                    aqCtx.moveTo(treeX, ly.yTop);
+                    aqCtx.lineTo(treeX - ly.halfW, ly.yBot);
+                    aqCtx.lineTo(treeX + ly.halfW, ly.yBot);
+                    aqCtx.closePath();
+                    aqCtx.fill();
+                });
+
+                // ツリー頂上の輝く星
+                const starY = treeBaseY - treeH - 6;
+                const starGlow = 0.7 + 0.3 * Math.sin(time * 0.005);
+                aqCtx.save();
+                aqCtx.translate(treeX, starY);
+                aqCtx.fillStyle = `rgba(253, 224, 71, ${starGlow})`;
+                aqCtx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const rad = i % 2 === 0 ? 14 : 6;
+                    const ang = (i * Math.PI) / 5 - Math.PI / 2;
+                    if (i === 0) aqCtx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                    else aqCtx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                }
+                aqCtx.closePath();
+                aqCtx.fill();
+                aqCtx.restore();
+
+                // 点滅するオーナメント（赤・金・水色）
+                const ornaments = [
+                    { dx: -14, dy: -treeH * 0.65, c: '#ef4444' },
+                    { dx: 16, dy: -treeH * 0.58, c: '#facc15' },
+                    { dx: -26, dy: -treeH * 0.42, c: '#38bdf8' },
+                    { dx: 8, dy: -treeH * 0.38, c: '#ef4444' },
+                    { dx: 28, dy: -treeH * 0.34, c: '#facc15' },
+                    { dx: -36, dy: -treeH * 0.2, c: '#facc15' },
+                    { dx: -6, dy: -treeH * 0.18, c: '#ec4899' },
+                    { dx: 24, dy: -treeH * 0.16, c: '#38bdf8' }
+                ];
+                ornaments.forEach((o, i) => {
+                    const blink = 0.55 + 0.45 * Math.sin(time * 0.004 + i * 1.3);
+                    aqCtx.globalAlpha = blink;
+                    aqCtx.fillStyle = o.c;
+                    aqCtx.beginPath();
+                    aqCtx.arc(treeX + o.dx, treeBaseY + o.dy, 4.8, 0, Math.PI * 2);
+                    aqCtx.fill();
+                });
+                aqCtx.globalAlpha = 1;
+
+                // プレゼントボックス（ツリー横）
+                const boxX = treeX + treeW * 0.52;
+                aqCtx.fillStyle = '#dc2626';
+                aqCtx.fillRect(boxX, treeBaseY - 26, 28, 26);
+                aqCtx.fillStyle = '#facc15';
+                aqCtx.fillRect(boxX + 11, treeBaseY - 26, 6, 26);
+                aqCtx.fillRect(boxX, treeBaseY - 16, 28, 6);
+
+                const box2X = boxX + 33;
+                aqCtx.fillStyle = '#2563eb';
+                aqCtx.fillRect(box2X, treeBaseY - 20, 22, 20);
+                aqCtx.fillStyle = '#f8fafc';
+                aqCtx.fillRect(box2X + 9, treeBaseY - 20, 4, 20);
+
+                // キャンディケイン（右側の砂地）
+                const caneX = w * 0.78;
+                aqCtx.strokeStyle = '#ffffff';
+                aqCtx.lineWidth = 7;
+                aqCtx.lineCap = 'round';
+                aqCtx.beginPath();
+                aqCtx.moveTo(caneX, treeBaseY);
+                aqCtx.lineTo(caneX, treeBaseY - 46);
+                aqCtx.arc(caneX + 10, treeBaseY - 46, 10, Math.PI, 0, false);
+                aqCtx.stroke();
+
+                aqCtx.strokeStyle = '#ef4444';
+                aqCtx.setLineDash([6, 6]);
+                aqCtx.stroke();
+                aqCtx.setLineDash([]);
+            }
+
+            // 3. 水面からの光の筋（ゴッドレイ）
+            aqCtx.save();
+            for (let i = 0; i < 5; i++) {
+                const rx = w * (0.1 + i * 0.2) + Math.sin(time * 0.0008 + i) * 28;
+                const rayGrad = aqCtx.createLinearGradient(rx, 0, rx + 50, h * 0.78);
+                rayGrad.addColorStop(0, tank.rayColor);
+                rayGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                aqCtx.fillStyle = rayGrad;
+                aqCtx.beginPath();
+                aqCtx.moveTo(rx - 22, 0);
+                aqCtx.lineTo(rx + 28, 0);
+                aqCtx.lineTo(rx + 100, h * 0.78);
+                aqCtx.lineTo(rx - 50, h * 0.78);
+                aqCtx.closePath();
+                aqCtx.fill();
+            }
+            aqCtx.restore();
+
+            // 4. 遠景の魚群シルエット
+            aqCtx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            bgFishSchools.forEach(bf => {
+                bf.x += bf.speed;
+                if (bf.x > w + 20) bf.x = -20;
+                aqCtx.beginPath();
+                aqCtx.ellipse(bf.x, bf.y + Math.sin(time * 0.003 + bf.x * 0.02) * 4, bf.size, bf.size * 0.45, 0, 0, Math.PI * 2);
+                aqCtx.fill();
+            });
+
+            // 5. 遠景の岩山シルエット
+            aqCtx.fillStyle = tank.rockColor;
+            aqCtx.beginPath();
+            aqCtx.moveTo(0, h);
+            aqCtx.lineTo(0, h - 75);
+            aqCtx.quadraticCurveTo(w * 0.25, h - 135, w * 0.5, h - 68);
+            aqCtx.quadraticCurveTo(w * 0.78, h - 125, w, h - 72);
+            aqCtx.lineTo(w, h);
+            aqCtx.closePath();
+            aqCtx.fill();
+
+            // 6. 揺れる水草
+            seaweeds.forEach(sw => {
+                aqCtx.strokeStyle = tank.seaweedColors[sw.colorIdx];
+                aqCtx.lineWidth = 7;
+                aqCtx.lineCap = 'round';
+                aqCtx.beginPath();
+                aqCtx.moveTo(sw.x, h - 25);
+                const segH = sw.height / sw.segments;
+                for (let s = 1; s <= sw.segments; s++) {
+                    const sway = Math.sin(time * 0.0022 + sw.offset + s * 0.65) * (s * 4.5);
+                    aqCtx.lineTo(sw.x + sway, h - 25 - segH * s);
+                }
+                aqCtx.stroke();
+            });
+
+            // 7. 海底の砂地
+            const sandGrad = aqCtx.createLinearGradient(0, h - 42, 0, h);
+            sandGrad.addColorStop(0, tank.sandStops[0]);
+            sandGrad.addColorStop(1, tank.sandStops[1]);
+            aqCtx.fillStyle = sandGrad;
+            aqCtx.beginPath();
+            aqCtx.moveTo(0, h);
+            aqCtx.lineTo(0, h - 32);
+            aqCtx.quadraticCurveTo(w * 0.35, h - 46, w * 0.7, h - 28);
+            aqCtx.quadraticCurveTo(w * 0.88, h - 36, w, h - 30);
+            aqCtx.lineTo(w, h);
+            aqCtx.closePath();
+            aqCtx.fill();
+        }
+
+        function updateAndDrawBubbles(time) {
+            const w = aqCanvas.width;
+            const h = aqCanvas.height;
+            bubbles.forEach(b => {
+                b.y -= b.speed;
+                if (b.y < -15) {
+                    b.y = h + 10;
+                    b.x = Math.random() * w;
+                }
+                const bx = b.x + Math.sin(time * 0.003 + b.wobble) * 8;
+                aqCtx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                aqCtx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+                aqCtx.lineWidth = 1.2;
+                aqCtx.beginPath();
+                aqCtx.arc(bx, b.y, b.r, 0, Math.PI * 2);
+                aqCtx.fill();
+                aqCtx.stroke();
+            });
+        }
+
+        function updateAndDrawFoods() {
+            const h = aqCanvas.height;
+            for (let i = foods.length - 1; i >= 0; i--) {
+                const f = foods[i];
+                if (f.y < h - 34) {
+                    f.y += 1.1;
+                    f.x += Math.sin(f.y * 0.08) * 0.4;
+                }
+                f.life--;
+                if (f.life <= 0) {
+                    foods.splice(i, 1);
+                    continue;
+                }
+                aqCtx.fillStyle = '#f97316';
+                aqCtx.strokeStyle = '#fef08a';
+                aqCtx.lineWidth = 1.5;
+                aqCtx.beginPath();
+                aqCtx.arc(f.x, f.y, 4.5, 0, Math.PI * 2);
+                aqCtx.fill();
+                aqCtx.stroke();
+            }
+        }
+
+        function updateAndDrawFishes(time) {
+            const w = aqCanvas.width;
+            const h = aqCanvas.height;
+            const currentTankId = TANKS[currentTankIndex].id;
+            const visibleFishes = activeFishes.filter(f => f.tankId === currentTankId);
+
+            visibleFishes.forEach(fish => {
+                // 最も近いエサを探す
+                let targetFood = null;
+                let minDist = 240;
+                for (const food of foods) {
+                    const d = Math.hypot(food.x - fish.x, food.y - fish.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        targetFood = food;
+                    }
+                }
+
+                if (targetFood && fish.type !== 'still') {
+                    const angle = Math.atan2(targetFood.y - fish.y, targetFood.x - fish.x);
+                    const chaseSpeed = Math.max(1.6, fish.baseSpeed * 1.45);
+                    fish.vx += (Math.cos(angle) * chaseSpeed - fish.vx) * 0.08;
+                    fish.vy += (Math.sin(angle) * chaseSpeed - fish.vy) * 0.08;
+                    if (Math.abs(fish.vx) > 0.15) fish.facingRight = fish.vx > 0;
+
+                    if (minDist < 28) {
+                        const idx = foods.indexOf(targetFood);
+                        if (idx !== -1) foods.splice(idx, 1);
+                        fish.foodEaten = (fish.foodEaten || 0) + 1;
+                        fish.scale = Math.min(1.65, (fish.scale || 1.0) + 0.04);
+                        fish.eatAnimTimer = 18;
+                        saveAllData();
+                    }
+                } else {
+                    // 泳ぎ方の癖ごとの動き
+                    if (fish.type === 'playful') {
+                        // わんぱく：ジグザグ＋時々360度スピン
+                        fish.playfulTimer++;
+                        if (fish.playfulTimer % 110 === 0 && Math.random() < 0.65) {
+                            fish.spinAngle = 0.08;
+                        }
+                        if (fish.playfulTimer % 75 === 0) {
+                            fish.vy = (Math.random() - 0.5) * 2.6;
+                        }
+                        fish.vy *= 0.96;
+                        fish.vx = (fish.facingRight ? 1 : -1) * fish.baseSpeed;
+                    } else if (fish.type === 'still') {
+                        // ほぼ静止：プカプカ漂い、たまに少しだけ移動
+                        fish.stillTimer++;
+                        if (fish.stillTimer % 240 === 0) {
+                            fish.vx = (Math.random() - 0.5) * 0.8;
+                            if (Math.abs(fish.vx) > 0.1) fish.facingRight = fish.vx > 0;
+                        } else {
+                            fish.vx *= 0.95;
+                        }
+                        fish.vy = Math.sin(time * 0.002 + fish.phase) * 0.18;
+                    } else if (fish.type === 'bottom') {
+                        // 海底さんぽ
+                        const floorY = h - 48;
+                        fish.vy = (floorY - fish.y) * 0.05;
+                        fish.vx = (fish.facingRight ? 1 : -1) * fish.baseSpeed;
+                    } else if (fish.type === 'float') {
+                        // ふわふわ
+                        fish.vy = Math.sin(time * 0.0025 + fish.phase) * 0.65;
+                        fish.vx = (fish.facingRight ? 1 : -1) * fish.baseSpeed;
+                    } else {
+                        // ふつう & スイスイ
+                        fish.vy = Math.sin(time * 0.003 + fish.phase) * 0.45;
+                        fish.vx = (fish.facingRight ? 1 : -1) * fish.baseSpeed;
+                    }
+                }
+
+                // 回転スピンアニメーション更新
+                if (fish.spinAngle > 0) {
+                    fish.spinAngle += 0.22;
+                    if (fish.spinAngle >= Math.PI * 2) fish.spinAngle = 0;
+                }
+
+                fish.x += fish.vx;
+                fish.y += fish.vy;
+
+                // 壁での折り返し
+                const margin = 55;
+                if (fish.x > w - margin) {
+                    fish.x = w - margin;
+                    fish.facingRight = false;
+                    fish.vx = -Math.abs(fish.vx);
+                } else if (fish.x < margin) {
+                    fish.x = margin;
+                    fish.facingRight = true;
+                    fish.vx = Math.abs(fish.vx);
+                }
+                if (fish.y < 75) fish.y = 75;
+                if (fish.y > h - 45) fish.y = h - 45;
+
+                // 魚の描画
+                if (fish.img && fish.img.complete && fish.img.naturalWidth > 0) {
+                    const baseW = 92 * (fish.scale || 1.0);
+                    const aspect = fish.img.naturalHeight / fish.img.naturalWidth;
+                    const drawW = baseW;
+                    const drawH = baseW * aspect;
+
+                    let eatBounce = 1;
+                    if (fish.eatAnimTimer > 0) {
+                        fish.eatAnimTimer--;
+                        eatBounce = 1 + Math.sin((fish.eatAnimTimer / 18) * Math.PI) * 0.2;
+                    }
+
+                    const swimWiggle = Math.sin(time * 0.008 + fish.phase) * 0.06;
+
+                    aqCtx.save();
+                    aqCtx.translate(fish.x, fish.y);
+                    aqCtx.rotate(swimWiggle + fish.spinAngle);
+                    if (!fish.facingRight) aqCtx.scale(-1, 1);
+                    aqCtx.scale(eatBounce, eatBounce);
+                    aqCtx.drawImage(fish.img, -drawW / 2, -drawH / 2, drawW, drawH);
+                    aqCtx.restore();
+
+                    // 観賞モード以外なら小さく名前を表示
+                    if (!isViewMode) {
+                        aqCtx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+                        aqCtx.textAlign = 'center';
+                        aqCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+                        const textW = aqCtx.measureText(fish.name).width + 10;
+                        aqCtx.beginPath();
+                        aqCtx.roundRect(fish.x - textW / 2, fish.y + drawH / 2 + 2, textW, 16, 8);
+                        aqCtx.fill();
+
+                        aqCtx.fillStyle = '#ffffff';
+                        aqCtx.fillText(fish.name, fish.x, fish.y + drawH / 2 + 13.5);
+                    }
+                }
+            });
+        }
+
+        function animateLoop(time) {
+            drawBackground(time);
+            updateAndDrawBubbles(time);
+            updateAndDrawFoods();
+            updateAndDrawFishes(time);
+            requestAnimationFrame(animateLoop);
+        }
+
+        // ==========================================
+        // 6. お絵かきスタジオ（ペン・塗りつぶし・Undo・切り抜き）
+        // ==========================================
+        function saveUndoState() {
+            if (drawCanvas.width === 0 || drawCanvas.height === 0) return;
+            if (undoStack.length >= 20) undoStack.shift();
+            undoStack.push(drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+        }
+
+        function floodFill(startX, startY, hexColor) {
+            const w = drawCanvas.width;
+            const h = drawCanvas.height;
+            if (startX < 0 || startX >= w || startY < 0 || startY >= h) return;
+
+            const imgData = drawCtx.getImageData(0, 0, w, h);
+            const data = imgData.data;
+
+            const rFill = parseInt(hexColor.slice(1, 3), 16);
+            const gFill = parseInt(hexColor.slice(3, 5), 16);
+            const bFill = parseInt(hexColor.slice(5, 7), 16);
+            const aFill = 255;
+
+            const startIdx = (startY * w + startX) * 4;
+            const rStart = data[startIdx];
+            const gStart = data[startIdx + 1];
+            const bStart = data[startIdx + 2];
+            const aStart = data[startIdx + 3];
+
+            if (
+                Math.abs(rStart - rFill) < 10 &&
+                Math.abs(gStart - gFill) < 10 &&
+                Math.abs(bStart - bFill) < 10 &&
+                Math.abs(aStart - aFill) < 10
+            ) {
+                return;
+            }
+
+            const tolerance = 48;
+            function matchStart(idx) {
+                return (
+                    Math.abs(data[idx] - rStart) <= tolerance &&
+                    Math.abs(data[idx + 1] - gStart) <= tolerance &&
+                    Math.abs(data[idx + 2] - bStart) <= tolerance &&
+                    Math.abs(data[idx + 3] - aStart) <= tolerance
+                );
+            }
+
+            const visited = new Uint8Array(w * h);
+            const stack = [startX, startY];
+            visited[startY * w + startX] = 1;
+
+            while (stack.length > 0) {
+                const y = stack.pop();
+                const x = stack.pop();
+                const idx = (y * w + x) * 4;
+
+                data[idx] = rFill;
+                data[idx + 1] = gFill;
+                data[idx + 2] = bFill;
+                data[idx + 3] = aFill;
+
+                const neighbors = [
+                    [x + 1, y],
+                    [x - 1, y],
+                    [x, y + 1],
+                    [x, y - 1]
+                ];
+                for (const [nx, ny] of neighbors) {
+                    if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                        const pos = ny * w + nx;
+                        if (!visited[pos] && matchStart(pos * 4)) {
+                            visited[pos] = 1;
+                            stack.push(nx, ny);
+                        }
+                    }
+                }
+            }
+
+            drawCtx.putImageData(imgData, 0, 0);
+        }
+
+        function getTrimmedCanvasDataUrl() {
+            const w = drawCanvas.width;
+            const h = drawCanvas.height;
+            if (w === 0 || h === 0) return null;
+
+            const imgData = drawCtx.getImageData(0, 0, w, h).data;
+            let minX = w, minY = h, maxX = -1, maxY = -1;
+
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const alpha = imgData[(y * w + x) * 4 + 3];
+                    if (alpha > 15) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (maxX < minX || maxY < minY) return null;
+
+            const pad = 8;
+            minX = Math.max(0, minX - pad);
+            minY = Math.max(0, minY - pad);
+            maxX = Math.min(w - 1, maxX + pad);
+            maxY = Math.min(h - 1, maxY + pad);
+
+            const trimW = maxX - minX + 1;
+            const trimH = maxY - minY + 1;
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = trimW;
+            tempCanvas.height = trimH;
+            tempCanvas.getContext('2d').drawImage(drawCanvas, minX, minY, trimW, trimH, 0, 0, trimW, trimH);
+            return tempCanvas.toDataURL('image/png');
+        }
+
+        function initDrawingStudio() {
+            // カラーパレット生成（13色＋カスタムカラーボタンの計14個を7列×2段に整列）
+            const paletteEl = document.getElementById('color-palette');
+            const customLabel = document.getElementById('custom-color-label');
+            paletteEl.querySelectorAll('.color-swatch').forEach(el => el.remove());
+
+            PALETTE_COLORS.forEach((color, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `color-swatch btn-pop w-7 h-7 sm:w-8 sm:h-8 rounded-full shadow border-2 ${idx === 0 ? 'border-slate-900 scale-110' : 'border-slate-300'}`;
+                btn.style.backgroundColor = color;
+                btn.onclick = () => {
+                    currentColor = color;
+                    if (currentTool === 'eraser') setActiveTool('pen');
+                    document.querySelectorAll('.color-swatch').forEach(el => {
+                        el.classList.remove('border-slate-900', 'scale-110');
+                        el.classList.add('border-slate-300');
+                    });
+                    btn.classList.remove('border-slate-300');
+                    btn.classList.add('border-slate-900', 'scale-110');
+                };
+                paletteEl.insertBefore(btn, customLabel);
+            });
+
+            document.getElementById('custom-color-picker').oninput = (e) => {
+                currentColor = e.target.value;
+                if (currentTool === 'eraser') setActiveTool('pen');
+                document.querySelectorAll('.color-swatch').forEach(el => {
+                    el.classList.remove('border-slate-900', 'scale-110');
+                    el.classList.add('border-slate-300');
+                });
+            };
+
+            function setActiveTool(tool) {
+                currentTool = tool;
+                document.querySelectorAll('.tool-btn').forEach(btn => {
+                    btn.className = 'tool-btn btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-white text-slate-700 border border-slate-200';
+                });
+                const activeBtn = document.getElementById(`tool-${tool}`);
+                if (activeBtn) {
+                    activeBtn.className = 'tool-btn btn-pop px-2.5 py-1.5 rounded-xl font-bold text-xs bg-sky-500 text-white shadow';
+                }
+            }
+
+            document.getElementById('tool-pen').onclick = () => setActiveTool('pen');
+            document.getElementById('tool-fill').onclick = () => setActiveTool('fill');
+            document.getElementById('tool-eraser').onclick = () => setActiveTool('eraser');
+
+            // ブラシ太さ選択
+            document.querySelectorAll('.brush-size-btn').forEach(btn => {
+                btn.onclick = () => {
+                    currentSize = parseInt(btn.dataset.size, 10) || 10;
+                    document.querySelectorAll('.brush-size-btn').forEach(b => {
+                        b.classList.remove('border-sky-500');
+                        b.classList.add('border-transparent');
+                    });
+                    btn.classList.remove('border-transparent');
+                    btn.classList.add('border-sky-500');
+                };
+            });
+
+            // Undo & 全消去
+            document.getElementById('btn-undo').onclick = () => {
+                if (undoStack.length > 0) {
+                    const prev = undoStack.pop();
+                    drawCtx.putImageData(prev, 0, 0);
+                }
+            };
+            document.getElementById('btn-clear-canvas').onclick = () => {
+                saveUndoState();
+                drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+            };
+
+            // お手本ガイド切り替え
+            const guideOverlay = document.getElementById('fish-guide-overlay');
+            guideOverlay.innerHTML = GUIDE_SVGS.tropical;
+            document.querySelectorAll('.guide-btn').forEach(btn => {
+                btn.onclick = () => {
+                    const key = btn.dataset.guide;
+                    guideOverlay.innerHTML = GUIDE_SVGS[key] || '';
+                    document.querySelectorAll('.guide-btn').forEach(b => {
+                        b.className = 'guide-btn px-2 py-0.5 rounded-lg font-bold bg-white text-slate-600 border border-amber-200';
+                    });
+                    btn.className = 'guide-btn px-2 py-0.5 rounded-lg font-bold bg-amber-500 text-white';
+                };
+            });
+
+            // ポインター描画処理
+            function getCanvasPos(e) {
+                const rect = drawCanvas.getBoundingClientRect();
+                const scaleX = drawCanvas.width / Math.max(1, rect.width);
+                const scaleY = drawCanvas.height / Math.max(1, rect.height);
+                return {
+                    x: (e.clientX - rect.left) * scaleX,
+                    y: (e.clientY - rect.top) * scaleY
+                };
+            }
+
+            drawCanvas.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                const pos = getCanvasPos(e);
+                saveUndoState();
+
+                if (currentTool === 'fill') {
+                    floodFill(Math.round(pos.x), Math.round(pos.y), currentColor);
+                    return;
+                }
+
+                isDrawing = true;
+                drawCanvas.setPointerCapture(e.pointerId);
+                drawCtx.lineCap = 'round';
+                drawCtx.lineJoin = 'round';
+                drawCtx.lineWidth = currentSize;
+
+                if (currentTool === 'eraser') {
+                    drawCtx.globalCompositeOperation = 'destination-out';
+                } else {
+                    drawCtx.globalCompositeOperation = 'source-over';
+                    drawCtx.strokeStyle = currentColor;
+                    drawCtx.fillStyle = currentColor;
+                }
+
+                drawCtx.beginPath();
+                drawCtx.arc(pos.x, pos.y, currentSize / 2, 0, Math.PI * 2);
+                drawCtx.fill();
+
+                drawCtx.beginPath();
+                drawCtx.moveTo(pos.x, pos.y);
+            });
+
+            drawCanvas.addEventListener('pointermove', (e) => {
+                if (!isDrawing) return;
+                e.preventDefault();
+                const pos = getCanvasPos(e);
+                drawCtx.lineTo(pos.x, pos.y);
+                drawCtx.stroke();
+            });
+
+            function stopDrawing(e) {
+                if (!isDrawing) return;
+                isDrawing = false;
+                drawCtx.globalCompositeOperation = 'source-over';
+                if (e && e.pointerId !== undefined) {
+                    try { drawCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+                }
+            }
+
+            drawCanvas.addEventListener('pointerup', stopDrawing);
+            drawCanvas.addEventListener('pointercancel', stopDrawing);
+        }
+
+        // ==========================================
+        // 7. AI鑑定（実在魚判定 & ピクセル解析型スマートフォールバック）
+        // ==========================================
+        function analyzeDrawingPixels(imageDataUrl) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => {
+                    const c = document.createElement('canvas');
+                    c.width = img.width;
+                    c.height = img.height;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+
+                    const colorCounts = {
+                        red: 0, orange: 0, yellow: 0, green: 0,
+                        cyan: 0, blue: 0, purple: 0, pink: 0,
+                        white: 0, black: 0, brown: 0
+                    };
+                    const topColors = { green: 0, white: 0, red: 0, yellow: 0 };
+                    const bottomColors = { green: 0, white: 0, red: 0, yellow: 0 };
+                    let totalOpaque = 0;
+
+                    for (let y = 0; y < height; y++) {
+                        const isTop = y < height * 0.45;
+                        for (let x = 0; x < width; x++) {
+                            const i = (y * width + x) * 4;
+                            const a = data[i + 3];
+                            if (a < 50) continue;
+                            totalOpaque++;
+
+                            const r = data[i], g = data[i + 1], b = data[i + 2];
+                            const max = Math.max(r, g, b);
+                            const min = Math.min(r, g, b);
+                            const d = max - min;
+
+                            let bucket = 'blue';
+                            if (max < 65) {
+                                bucket = 'black';
+                            } else if (min > 205 && d < 35) {
+                                bucket = 'white';
+                            } else if (d < 30) {
+                                bucket = max > 140 ? 'white' : 'black';
+                            } else {
+                                let h = 0;
+                                if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+                                else if (max === g) h = ((b - r) / d + 2) * 60;
+                                else h = ((r - g) / d + 4) * 60;
+
+                                if (h < 18 || h >= 342) bucket = (r > 180 && g > 100 && b > 130) ? 'pink' : 'red';
+                                else if (h < 42) bucket = max < 150 ? 'brown' : 'orange';
+                                else if (h < 72) bucket = 'yellow';
+                                else if (h < 162) bucket = 'green';
+                                else if (h < 200) bucket = 'cyan';
+                                else if (h < 258) bucket = 'blue';
+                                else if (h < 305) bucket = 'purple';
+                                else bucket = 'pink';
+                            }
+
+                            colorCounts[bucket]++;
+                            if (isTop && topColors[bucket] !== undefined) topColors[bucket]++;
+                            if (!isTop && bottomColors[bucket] !== undefined) bottomColors[bucket]++;
+                        }
+                    }
+
+                    const sorted = Object.entries(colorCounts)
+                        .filter(([, cnt]) => cnt > 0)
+                        .sort((a, b) => b[1] - a[1]);
+
+                    const distinctMajorColors = sorted.filter(([, cnt]) => cnt / Math.max(1, totalOpaque) > 0.08);
+                    const primary = sorted[0] ? sorted[0][0] : 'blue';
+                    const secondary = sorted[1] ? sorted[1][0] : null;
+                    const aspect = width / Math.max(1, height);
+
+                    resolve({
+                        primary,
+                        secondary,
+                        distinctCount: distinctMajorColors.length,
+                        aspect,
+                        colorCounts,
+                        topColors,
+                        bottomColors,
+                        totalOpaque
+                    });
+                };
+                img.onerror = () => resolve({ primary: 'blue', secondary: null, distinctCount: 1, aspect: 1.4, colorCounts: {}, topColors: {}, bottomColors: {}, totalOpaque: 100 });
+                img.src = imageDataUrl;
+            });
+        }
+
+        function generateSmartFallbackResult(analysis, tankName, customName) {
+            const { primary, secondary, distinctCount, aspect, topColors, bottomColors, colorCounts } = analysis;
+
+            const colorPrefixes = {
+                red: ['ベニイロ', 'アカネ', 'ルビー', 'サンゴ'],
+                orange: ['ダイダイ', 'ミカン', 'コハク', 'ユウヤケ'],
+                yellow: ['コガネ', 'レモン', 'ヒマワリ', 'キンピカ'],
+                green: ['ミドリ', 'ワカバ', 'エメラルド', 'モリモリ'],
+                cyan: ['ミズイロ', 'ソーダ', 'アクア', 'ラムネ'],
+                blue: ['アオイ', 'ルリイロ', 'サファイア', 'コバルト'],
+                purple: ['ムラサキ', 'スミレ', 'アメジスト', 'フジイロ'],
+                pink: ['モモイロ', 'サクラ', 'フラミンゴ', 'イチゴ'],
+                white: ['シロタエ', 'ユキダルマ', 'マシュマロ', 'パール'],
+                black: ['クロガネ', 'ヨゾラ', 'スミイロ', 'ナイト'],
+                brown: ['チャイロ', 'チョコ', 'クリイロ', 'モカ']
+            };
+
+            const shapeSuffixes = aspect > 1.85
+                ? ['ナガウオ', 'タチウオモドキ', 'ニョロリン', 'ヤリウオ']
+                : aspect < 0.85
+                    ? ['タテマルウオ', 'マンボウモドキ', 'フワフワウオ', 'タマゴウオ']
+                    : ['ヒラヒラウオ', 'プクプクウオ', 'トコトコウオ', 'マルマルウオ'];
+
+            const cookingByColor = {
+                red: 'ピリ辛のトマト煮込み（アクアパッツァ風）にすると旨味が溶け出して美味しい！',
+                orange: '丸ごとカラッと唐揚げにしてレモンを絞ると香ばしくて美味しい！',
+                yellow: 'バタームニエルにして黒コショウを振るとコクたっぷりで美味しい！',
+                green: 'おろしポン酢でさっぱりタタキにすると爽やかな風味で美味しい！',
+                cyan: '冷やし出汁茶漬けに乗せて薬味を添えると清涼感たっぷりで美味しい！',
+                blue: '塩釜焼きにしてホクホクの白身をほぐすと上品な味わいで美味しい！',
+                purple: '甘辛い照り焼きにして白ごまを振るとご飯が進んで美味しい！',
+                pink: 'カルパッチョにしてオリーブオイルと岩塩をかけると華やかで美味しい！',
+                white: 'お鍋の具材にして昆布出汁で炊くとフワフワ食感で美味しい！',
+                black: '炭火でじっくり塩焼きにすると皮がパリッと香ばしくて美味しい！',
+                brown: '味噌煮込みにして生姜を効かせると体の芯まで温まって美味しい！'
+            };
+
+            // 特徴的なモチーフ判定（例：白と緑で大根/ネギ風など）
+            const hasWhiteAndGreen = (colorCounts.white > 0 && colorCounts.green > 0) &&
+                ((primary === 'white' && secondary === 'green') || (primary === 'green' && secondary === 'white') || (topColors.green > 10 && bottomColors.white > 10));
+
+            if (hasWhiteAndGreen) {
+                const veggieNames = aspect < 1.15
+                    ? ['ハタケダイコンウオ', 'ダイコンマルウオ', 'カブカブフィッシュ']
+                    : ['ナガネギウオ', 'ダイコンスティックウオ', 'ヤサイバタケウオ'];
+                const pickedName = customName || veggieNames[Math.floor(Math.random() * veggieNames.length)];
+                return {
+                    isRealSpecies: false,
+                    speciesName: pickedName,
+                    rarity: 4,
+                    habitatNote: `みずみずしい白色の体と鮮やかな緑の葉っぱのようなヒレを持つ不思議な新種！${tankName}の栄養をたっぷり吸って育ちます。`,
+                    favoriteFood: 'ミネラルたっぷりの湧き水と海藻',
+                    motto: 'みずみずしさとシャキッと感が命！',
+                    culinaryNote: '輪切りにしておでんやブリ大根風に出汁でコトコト煮込むと味が染みて最高に美味しい！（※観賞用です）'
+                };
+            }
+
+            // カラフル（4色以上）の場合
+            if (distinctCount >= 4) {
+                const multiNames = ['ナナイロドロップフィッシュ', 'パレットキャンディウオ', 'レインボーモザイクウオ', 'カラフルマーブルフィッシュ'];
+                const pickedName = customName || multiNames[Math.floor(Math.random() * multiNames.length)];
+                return {
+                    isRealSpecies: false,
+                    speciesName: pickedName,
+                    rarity: 5,
+                    habitatNote: `たくさんの色が織りなす芸術的な模様を持つ幻の魚！泳ぐたびに${tankName}の水面がキラキラと虹色に輝きます。`,
+                    favoriteFood: '星のかけらとカラフルプランクトン',
+                    motto: '十人十色、みんな違ってみんないい！',
+                    culinaryNote: '彩り豊かな海鮮ちらし寿司の主役にすると見た目が宝石のように輝いて美味しい！（※観賞用です）'
+                };
+            }
+
+            // 通常の単色・2色構成（色と形に完全連動）
+            const pList = colorPrefixes[primary] || colorPrefixes.blue;
+            const sList = shapeSuffixes;
+            const prefix = pList[Math.floor(Math.random() * pList.length)];
+            const suffix = sList[Math.floor(Math.random() * sList.length)];
+            const generatedName = customName || `${prefix}${suffix}`;
+
+            const colorDescMap = {
+                red: '情熱的な赤い体色',
+                orange: '温かみのあるオレンジ色の体',
+                yellow: '太陽のように明るい黄色の体',
+                green: '森の若葉のように鮮やかな緑色の体',
+                cyan: '透き通る海のような水色の体',
+                blue: '深い海を思わせる美しい青色の体',
+                purple: '神秘的な紫色のグラデーション',
+                pink: '可愛らしい桜色のヒレと体',
+                white: '雪のように真っ白でふわふわな体',
+                black: 'クールで引き締まった漆黒のボディ',
+                brown: '自然の岩や木に溶け込む落ち着いた茶色の体'
+            };
+
+            const foodsByColor = {
+                red: '赤い海藻と小エビ',
+                orange: 'プランクトンとオレンジサンゴの芽',
+                yellow: '光の粒と甘い海藻',
+                green: '新鮮なクロレラと若芽海藻',
+                cyan: '冷たい湧き水のプランクトン',
+                blue: '深海のミネラル粒',
+                purple: '夜光プランクトン',
+                pink: 'サクラエビと小さな貝',
+                white: 'ふわふわのマリンスノー',
+                black: '岩場のコケと小魚',
+                brown: '海底の有機物と小さなエビ'
+            };
+
+            const mottos = [
+                '自分の色を信じてマイペースに泳ぐ！',
+                '広い海のどこかに必ず宝物がある',
+                '急がば回れ、波に乗れば楽ちんさ',
+                '今日という日を全力でスイスイ楽しむ！',
+                '小さなヒレでも大きな夢を追いかける'
+            ];
+
+            return {
+                isRealSpecies: false,
+                speciesName: generatedName,
+                rarity: distinctCount >= 2 ? 4 : 3,
+                habitatNote: `${colorDescMap[primary] || '個性的な色合い'}が特徴のオリジナル種。${tankName}の水流にうまく乗って優雅に泳ぎ回ります。`,
+                favoriteFood: foodsByColor[primary] || '特製プランクトン',
+                motto: mottos[Math.floor(Math.random() * mottos.length)],
+                culinaryNote: `${cookingByColor[primary] || cookingByColor.blue}（※観賞用なので愛でよう）`
+            };
+        }
+
+        async function appraiseDrawingWithAI(imageDataUrl, customName, swimType) {
+            const tank = TANKS[currentTankIndex];
+            const modal = document.getElementById('ai-result-modal');
+            const loadingBox = document.getElementById('ai-loading-box');
+            const cardBox = document.getElementById('ai-card-box');
+
+            modal.classList.remove('hidden');
+            loadingBox.classList.remove('hidden');
+            cardBox.classList.add('hidden');
+
+            // まずキャンバス上の実際の色・形・比率を精密解析
+            const pixelAnalysis = await analyzeDrawingPixels(imageDataUrl);
+            const colorSummary = Object.entries(pixelAnalysis.colorCounts)
+                .filter(([, v]) => v > 0)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([k, v]) => `${k}(${Math.round((v / Math.max(1, pixelAnalysis.totalOpaque)) * 100)}%)`)
+                .join(', ');
+
+            let result = null;
+            try {
+                const base64Data = imageDataUrl.split(',')[1];
+                const apiKey = ""; // 環境提供キー利用
+                const promptText = `あなたは観察眼の鋭い水族館の海洋生物博士です。ユーザーが「${tank.name}」に放すために描いたイラスト画像をよく見て鑑定してください。
+【画像解析データ】主要色: ${colorSummary} / 縦横比(幅/高さ): ${pixelAnalysis.aspect.toFixed(2)}
+
+【厳守ルール】
+1. イラストの「形・模様・色」を正確に観察すること。
+2. 実在する海の生き物（カクレクマノミ、マンボウ、ジンベエザメ、ミズクラゲ、タツノオトシゴ、ウミガメ等）に「形・模様・色のすべてが明確に一致する場合のみ」isRealSpecies を true にし、その標準和名をつけること。
+3. 大根や野菜、動物、乗り物、単色やカラフルな模様など、実在魚と明確に一致しない場合は絶対に無理やりカクレクマノミや実在魚にせず、isRealSpecies を false にして、イラストの色・形・モチーフに忠実なユニークな和名風の魚名をつけること（例：白と緑の野菜風なら「ハタケダイコンウオ」、虹色なら「ナナイロドロップフィッシュ」など）。
+${customName ? `※ユーザーが「${customName}」という名前を希望しているため、speciesName は必ず「${customName}」にし、その名前に合った解説を作ること。` : ''}
+4. culinaryNote（美味しい食べ方）は、観賞魚や架空の生物であっても「丸ごと素揚げにして塩を振ると香ばしくて美味しい」「白身がプリプリなのでアクアパッツァにすると美味しい」のように具体的な調理法をユーモアたっぷりに提案すること（最後に「※観賞用です」等を添えてOK）。
+
+必ず以下のJSON形式のみで返答してください：
+{
+  "isRealSpecies": true または false,
+  "speciesName": "生き物の名前",
+  "rarity": 1〜5の整数,
+  "habitatNote": "イラストの色や形の特徴に触れた60〜90文字の楽しい生態解説",
+  "favoriteFood": "好きな食べ物（20文字以内）",
+  "motto": "その生き物の座右の銘（22文字以内）",
+  "culinaryNote": "具体的な調理法を含めた『〇〇にすると美味しい』メモ（45文字以内）"
+}`;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [
+                                { text: promptText },
+                                { inlineData: { mimeType: 'image/png', data: base64Data } }
+                            ]
+                        }],
+                        generationConfig: { responseMimeType: 'application/json' }
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (text) result = JSON.parse(text);
+                }
+            } catch (err) {
+                console.warn('AI API fallback used:', err);
+            }
+
+            // API未応答時はピクセル解析結果に基づくスマート生成を使用
+            if (!result) {
+                result = generateSmartFallbackResult(pixelAnalysis, tank.name, customName);
+            }
+
+            if (customName) result.speciesName = customName;
+
+            pendingAiFish = {
+                id: 'fish_' + Date.now(),
+                tankId: tank.id,
+                name: result.speciesName,
+                isRealSpecies: !!result.isRealSpecies,
+                rarity: Math.max(1, Math.min(5, result.rarity || 3)),
+                description: result.habitatNote,
+                favoriteFood: result.favoriteFood,
+                motto: result.motto,
+                deliciousWay: result.culinaryNote,
+                type: swimType,
+                imageData: imageDataUrl,
+                foodEaten: 0,
+                scale: 1.0
+            };
+
+            // 結果モーダルへ反映
+            const stars = '★'.repeat(pendingAiFish.rarity) + '☆'.repeat(5 - pendingAiFish.rarity);
+            document.getElementById('ai-res-badge').textContent = pendingAiFish.isRealSpecies ? '🐟 実在する生き物を発見！' : '🏆 新種の生き物を発見！';
+            document.getElementById('ai-res-rarity').textContent = stars;
+            document.getElementById('ai-res-img').src = imageDataUrl;
+            document.getElementById('ai-res-name').textContent = pendingAiFish.name;
+            document.getElementById('ai-res-desc').textContent = pendingAiFish.description;
+            document.getElementById('ai-res-food').textContent = pendingAiFish.favoriteFood;
+            document.getElementById('ai-res-motto').textContent = pendingAiFish.motto;
+            document.getElementById('ai-res-taste').textContent = pendingAiFish.deliciousWay;
+
+            loadingBox.classList.add('hidden');
+            cardBox.classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 8. UIイベント & 図鑑・詳細モーダル制御
+        // ==========================================
+        function setupEvents() {
+            // 水槽切り替え
+            document.getElementById('btn-prev-tank').onclick = () => {
+                currentTankIndex = (currentTankIndex - 1 + TANKS.length) % TANKS.length;
+                saveAllData();
+                updateHUD();
+            };
+            document.getElementById('btn-next-tank').onclick = () => {
+                currentTankIndex = (currentTankIndex + 1) % TANKS.length;
+                saveAllData();
+                updateHUD();
+            };
+
+            // 水族館名変更
+            document.getElementById('aquarium-name-input').onchange = (e) => {
+                const val = e.target.value.trim();
+                aquariumName = val || 'わたしのオリジナル水族館';
+                e.target.value = aquariumName;
+                saveAllData();
+                showToast(`水族館の名前を「${aquariumName}」に変更しました！`, '✏️');
+            };
+
+            // 共有URLコピー
+            document.getElementById('btn-share-url').onclick = copyShareUrl;
+
+            // 共有モードバナーボタン
+            document.getElementById('btn-import-shared').onclick = () => {
+                isSharedViewing = false;
+                window.history.replaceState(null, '', window.location.href.split('#')[0]);
+                document.getElementById('shared-banner').classList.add('hidden');
+                saveAllData();
+                showToast('自分の水族館データとして保存しました！', '🎉');
+            };
+            document.getElementById('btn-exit-shared').onclick = () => {
+                window.history.replaceState(null, '', window.location.href.split('#')[0]);
+                loadAllData();
+                showToast('自分の水族館に戻りました', '🐠');
+            };
+
+            // 観賞モード切替
+            document.getElementById('btn-toggle-view').onclick = () => {
+                isViewMode = true;
+                document.querySelectorAll('.ui-layer').forEach(el => el.classList.add('ui-hidden'));
+                document.getElementById('btn-exit-view').classList.remove('hidden');
+            };
+            document.getElementById('btn-exit-view').onclick = () => {
+                isViewMode = false;
+                document.querySelectorAll('.ui-layer').forEach(el => el.classList.remove('ui-hidden'));
+                document.getElementById('btn-exit-view').classList.add('hidden');
+            };
+
+            // お絵かきモーダル開閉
+            document.getElementById('btn-open-draw').onclick = () => {
+                document.getElementById('draw-modal').classList.remove('hidden');
+                const rect = drawCanvas.getBoundingClientRect();
+                if (rect.width > 0 && (drawCanvas.width !== Math.round(rect.width))) {
+                    drawCanvas.width = Math.round(rect.width);
+                    drawCanvas.height = Math.round(rect.height);
+                }
+            };
+            document.getElementById('btn-close-draw').onclick = () => {
+                document.getElementById('draw-modal').classList.add('hidden');
+            };
+
+            // そのまま放す
+            document.getElementById('btn-release-quick').onclick = () => {
+                const imgUrl = getTrimmedCanvasDataUrl();
+                if (!imgUrl) {
+                    showToast('まずはキャンバスに魚を描いてね！', '🎨');
+                    return;
+                }
+                const name = document.getElementById('fish-name-input').value.trim() || 'オリジナルフィッシュ';
+                const type = document.getElementById('fish-type-select').value;
+                const entry = {
+                    id: 'fish_' + Date.now(),
+                    tankId: TANKS[currentTankIndex].id,
+                    name,
+                    isRealSpecies: false,
+                    rarity: 2,
+                    description: `${TANKS[currentTankIndex].name}に放された手描きの魚。元気に泳ぎ回っています。`,
+                    favoriteFood: '特製アクアフード',
+                    motto: '自由にのびのび泳ぐ！',
+                    deliciousWay: '愛着たっぷりなので観賞専用！',
+                    type,
+                    imageData: imgUrl,
+                    foodEaten: 0,
+                    scale: 1.0
+                };
+                activeFishes.push(createFishEntity(entry));
+                encyclopedia.unshift(entry);
+                saveAllData();
+
+                drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+                undoStack = [];
+                document.getElementById('fish-name-input').value = '';
+                document.getElementById('draw-modal').classList.add('hidden');
+                showToast(`「${name}」が水槽に泳ぎ出しました！`, '🐟');
+            };
+
+            // AI鑑定して図鑑登録
+            document.getElementById('btn-release-ai').onclick = () => {
+                const imgUrl = getTrimmedCanvasDataUrl();
+                if (!imgUrl) {
+                    showToast('まずはキャンバスに魚を描いてね！', '🎨');
+                    return;
+                }
+                const customName = document.getElementById('fish-name-input').value.trim();
+                const swimType = document.getElementById('fish-type-select').value;
+                document.getElementById('draw-modal').classList.add('hidden');
+                appraiseDrawingWithAI(imgUrl, customName, swimType);
+            };
+
+            // AI鑑定結果から放流確定
+            document.getElementById('btn-confirm-ai-release').onclick = () => {
+                if (!pendingAiFish) return;
+                activeFishes.push(createFishEntity(pendingAiFish));
+                encyclopedia.unshift({ ...pendingAiFish });
+                saveAllData();
+
+                drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+                undoStack = [];
+                document.getElementById('fish-name-input').value = '';
+                document.getElementById('ai-result-modal').classList.add('hidden');
+                showToast(`「${pendingAiFish.name}」を図鑑に登録して放しました！`, '✨');
+                pendingAiFish = null;
+            };
+
+            // 図鑑モーダル
+            document.getElementById('btn-open-encyclopedia').onclick = () => {
+                renderEncyclopedia();
+                document.getElementById('encyclopedia-modal').classList.remove('hidden');
+            };
+            document.getElementById('btn-close-encyclopedia').onclick = () => {
+                document.getElementById('encyclopedia-modal').classList.add('hidden');
+            };
+            document.getElementById('btn-reset-all').onclick = () => {
+                Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
+                loadAllData();
+                renderEncyclopedia();
+                showToast('初期状態にリセットしました', '🔄');
+            };
+
+            // 水槽タップ（魚詳細またはエサやり）
+            aqCanvas.addEventListener('click', (e) => {
+                const rect = aqCanvas.getBoundingClientRect();
+                const cx = e.clientX - rect.left;
+                const cy = e.clientY - rect.top;
+                const currentTankId = TANKS[currentTankIndex].id;
+                const visible = activeFishes.filter(f => f.tankId === currentTankId);
+
+                for (let i = visible.length - 1; i >= 0; i--) {
+                    const f = visible[i];
+                    if (Math.hypot(f.x - cx, f.y - cy) < 48 * (f.scale || 1)) {
+                        openFishDetail(f);
+                        return;
+                    }
+                }
+
+                // エサを落とす
+                for (let i = 0; i < 3; i++) {
+                    foods.push({
+                        x: cx + (Math.random() - 0.5) * 24,
+                        y: cy + (Math.random() - 0.5) * 16,
+                        life: 550
+                    });
+                }
+            });
+
+            document.getElementById('btn-close-detail').onclick = () => {
+                document.getElementById('fish-detail-modal').classList.add('hidden');
+            };
+            document.getElementById('btn-remove-from-tank').onclick = () => {
+                if (!selectedFishId) return;
+                activeFishes = activeFishes.filter(f => f.id !== selectedFishId);
+                saveAllData();
+                document.getElementById('fish-detail-modal').classList.add('hidden');
+                showToast('水槽から外しました（図鑑には残っています）', '🫧');
+            };
+        }
+
+        function openFishDetail(fish) {
+            selectedFishId = fish.id;
+            const stars = '★'.repeat(fish.rarity || 3) + '☆'.repeat(5 - (fish.rarity || 3));
+            document.getElementById('detail-fish-img').src = fish.imageData;
+            document.getElementById('detail-fish-rarity').textContent = stars;
+            document.getElementById('detail-real-badge').classList.toggle('hidden', !fish.isRealSpecies);
+            document.getElementById('detail-fish-name').textContent = fish.name;
+            document.getElementById('detail-fish-type').textContent = SWIM_LABELS[fish.type] || '🐟 ふつう';
+            document.getElementById('detail-fish-desc').textContent = fish.description || '';
+            document.getElementById('detail-fish-food-pref').textContent = fish.favoriteFood || 'プランクトン';
+            document.getElementById('detail-fish-motto').textContent = fish.motto || '元気に泳ぐ！';
+            document.getElementById('detail-fish-taste').textContent = fish.deliciousWay || '観賞用です';
+            document.getElementById('detail-fish-food').textContent = fish.foodEaten || 0;
+            document.getElementById('detail-fish-size').textContent = Math.round((fish.scale || 1.0) * 100);
+            document.getElementById('fish-detail-modal').classList.remove('hidden');
+        }
+
+        function renderEncyclopedia() {
+            const grid = document.getElementById('encyclopedia-grid');
+            grid.innerHTML = '';
+            encyclopedia.forEach(item => {
+                const stars = '★'.repeat(item.rarity || 3) + '☆'.repeat(5 - (item.rarity || 3));
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900 border border-slate-700/80 rounded-2xl p-3 flex flex-col justify-between gap-2';
+                card.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-16 h-14 rounded-xl bg-sky-950/90 border border-sky-500/30 flex items-center justify-center p-1.5 shrink-0">
+                            <img src="${item.imageData}" alt="${item.name}" class="max-w-full max-h-full object-contain">
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1">
+                                <span class="text-[11px] font-extrabold text-amber-400">${stars}</span>
+                                ${item.isRealSpecies ? '<span class="bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[9px] font-extrabold px-1.5 rounded">実在種</span>' : ''}
+                            </div>
+                            <h4 class="text-sm font-extrabold text-white truncate">${item.name}</h4>
+                            <span class="text-[10px] text-sky-300">${SWIM_LABELS[item.type] || '🐟 ふつう'}</span>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-300 leading-relaxed line-clamp-2">${item.description || ''}</p>
+                    <div class="bg-slate-950/70 rounded-xl p-2 text-[10px] space-y-0.5 text-slate-300">
+                        <div><span class="text-amber-300 font-bold">🍽️ 好物:</span> ${item.favoriteFood || '-'}</div>
+                        <div><span class="text-emerald-300 font-bold">💬 座右の銘:</span> ${item.motto || '-'}</div>
+                        <div><span class="text-rose-300 font-bold">🍳 美味しい食べ方:</span> ${item.deliciousWay || '-'}</div>
+                    </div>
+                    <button class="summon-btn btn-pop w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs">
+                        今の水槽に呼ぶ
+                    </button>
+                `;
+                card.querySelector('.summon-btn').onclick = () => {
+                    const clone = createFishEntity({
+                        ...item,
+                        id: 'fish_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                        tankId: TANKS[currentTankIndex].id,
+                        foodEaten: 0,
+                        scale: 1.0
+                    });
+                    activeFishes.push(clone);
+                    saveAllData();
+                    document.getElementById('encyclopedia-modal').classList.add('hidden');
+                    showToast(`「${item.name}」を今の水槽に呼びました！`, '🌊');
+                };
+                grid.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 9. 起動処理
+        // ==========================================
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            resizeCanvas();
+            initDrawingStudio();
+            loadAllData();
+            setupEvents();
+            requestAnimationFrame(animateLoop);
+            setTimeout(resizeCanvas, 80);
+        };
+    </script>
+</body>
+</html>
